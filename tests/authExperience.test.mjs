@@ -30,8 +30,8 @@ test("development signup still enters the dashboard without changing Supabase si
   const signup = await read("../src/pages/auth/AuthPages.tsx");
   assert.match(signup, /import\.meta\.env\.DEV && mode === "local-development"/);
   assert.match(signup, /const result = await signInDemo\(\)/);
-  assert.match(signup, /navigate\("\/admin"\)/);
-  assert.match(signup, /const result = await signUp\(form\.email, form\.password, form\.name\)/);
+  assert.match(signup, /navigate\("\/admin", \{ replace: true \}\)/);
+  assert.match(signup, /const result = await signUp\(form\.email\.trim\(\), form\.password, form\.name\.trim\(\)\)/);
 });
 
 test("dashboard statistics normalize invalid numeric values to zero", async () => {

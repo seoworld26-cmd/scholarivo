@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseClient, repositoryMode, type RepositoryMode } from "@/lib/supabaseClient";
 import { resolveScholarDisplayName } from "@/lib/scholarIdentity";
+import { getAuthenticationErrorMessage, normalizeEmail } from "@/lib/authentication";
 
 export type ScholarivoRole = "platform_owner" | "platform_admin" | "scholar";
 export type ScholarStatus = "pending" | "active" | "suspended" | "deactivated" | "deleted";
@@ -128,6 +129,38 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   const [scholar, setScholar] = useState<CurrentScholar | null>(null);
   const [isLoading, setLoading] = useState(repositoryMode !== "unavailable");
   const [configurationError, setConfigurationError] = useState<string>();
+  const sessionRequest = useRef(0);
+  const activeSessionToken = useRef<string | null>(null);
+
+  const applySession = useCallback(async (next: Session | null): Promise<boolean> => {
+    const request = ++sessionRequest.current;
+    const token = next?.access_token || null;
+    activeSessionToken.current = token;
+    setSession(next);
+    if (!next) {
+      setUser(anonymousUser);
+      setScholar(null);
+      setLoading(false);
+      return true;
+    }
+    setLoading(true);
+    try {
+      const identity = await loadSupabaseIdentity(next);
+      if (request !== sessionRequest.current && token !== activeSessionToken.current) return false;
+      setUser(identity.user);
+      setScholar(identity.scholar);
+      setConfigurationError(undefined);
+      return true;
+    } catch {
+      if (request !== sessionRequest.current && token !== activeSessionToken.current) return false;
+      setUser(anonymousUser);
+      setScholar(null);
+      setConfigurationError("Your authenticated Scholarivo profile could not be loaded.");
+      return false;
+    } finally {
+      if (token === activeSessionToken.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (repositoryMode === "local-development") {
@@ -158,39 +191,27 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     const client = getSupabaseClient();
     if (!client) return;
     let active = true;
-    const applySession = async (next: Session | null) => {
+    void client.auth.getSession().then(({ data, error }) => {
       if (!active) return;
-      setSession(next);
-      if (!next) {
-        setUser(anonymousUser);
-        setScholar(null);
-        setLoading(false);
+      if (error) {
+        setConfigurationError("Scholarivo could not restore your secure session. Sign in again.");
+        void applySession(null);
         return;
       }
-      try {
-        const identity = await loadSupabaseIdentity(next);
-        if (!active) return;
-        setUser(identity.user);
-        setScholar(identity.scholar);
-        setConfigurationError(undefined);
-      } catch {
-        if (!active) return;
-        setUser(anonymousUser);
-        setScholar(null);
-        setConfigurationError("Your authenticated Scholarivo profile could not be loaded.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    client.auth.getSession().then(({ data }) => applySession(data.session));
+      void applySession(data.session);
+    }).catch(() => {
+      if (!active) return;
+      setConfigurationError("Scholarivo authentication is temporarily unavailable. Try again shortly.");
+      void applySession(null);
+    });
     const { data: listener } = client.auth.onAuthStateChange((_event, next) => {
-      queueMicrotask(() => applySession(next));
+      queueMicrotask(() => { if (active) void applySession(next); });
     });
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [applySession]);
 
   const signIn = async (email: string, password: string): Promise<AuthenticationResult> => {
     if (repositoryMode === "local-development") {
@@ -206,9 +227,21 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     }
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: "Production authentication is not configured." };
-    const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
-    if (error || !data.session) return { ok: false, message: error?.message || "Sign-in failed." };
-    return { ok: true };
+    setLoading(true);
+    try {
+      const { data, error } = await client.auth.signInWithPassword({ email: normalizeEmail(email), password });
+      if (error || !data.session) {
+        setLoading(false);
+        return { ok: false, message: getAuthenticationErrorMessage("sign-in", error) };
+      }
+      const restored = await applySession(data.session);
+      return restored
+        ? { ok: true }
+        : { ok: false, message: "Your account was authenticated, but the Scholarivo profile could not be loaded." };
+    } catch (error) {
+      setLoading(false);
+      return { ok: false, message: getAuthenticationErrorMessage("sign-in", error) };
+    }
   };
 
   const signInDemo = async (): Promise<AuthenticationResult> => {
@@ -228,10 +261,15 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       const local = await import("@/lib/localDevelopmentAuth");
       local.clearLocalDevelopmentSession();
     }
-    if (repositoryMode === "supabase") await getSupabaseClient()?.auth.signOut();
-    setSession(null);
-    setUser(anonymousUser);
-    setScholar(null);
+    if (repositoryMode === "supabase") {
+      try {
+        await getSupabaseClient()?.auth.signOut({ scope: "local" });
+      } catch {
+        // Local authentication state is still cleared below and protected routes fail closed.
+      }
+    }
+    setConfigurationError(undefined);
+    await applySession(null);
   };
 
   const refreshIdentity = async () => {
@@ -250,34 +288,62 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: "Supabase signup is unavailable in local demo mode." };
     const redirectTo = `${String(import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, "")}/auth/callback`;
-    const { data, error } = await client.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        emailRedirectTo: redirectTo,
-        data: {
-          display_name: displayName.trim(),
-          full_name: displayName.trim(),
+    setLoading(true);
+    try {
+      const { data, error } = await client.auth.signUp({
+        email: normalizeEmail(email),
+        password,
+        options: {
+          emailRedirectTo: redirectTo,
+          data: {
+            display_name: displayName.trim(),
+            full_name: displayName.trim(),
+          },
         },
-      },
-    });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true, verificationRequired: !data.session };
+      });
+      if (error) {
+        setLoading(false);
+        return { ok: false, message: getAuthenticationErrorMessage("sign-up", error) };
+      }
+      if (!data.session) {
+        setLoading(false);
+        return { ok: true, verificationRequired: true };
+      }
+      const restored = await applySession(data.session);
+      return restored
+        ? { ok: true, verificationRequired: false }
+        : { ok: false, message: "Your account was created, but the Scholarivo profile could not be loaded." };
+    } catch (error) {
+      setLoading(false);
+      return { ok: false, message: getAuthenticationErrorMessage("sign-up", error) };
+    }
   };
 
   const resetPassword = async (email: string): Promise<AuthenticationResult> => {
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: "Password reset requires Supabase configuration." };
     const redirectTo = `${String(import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, "")}/auth/update-password`;
-    const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo });
-    return error ? { ok: false, message: error.message } : { ok: true };
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo });
+      return error
+        ? { ok: false, message: getAuthenticationErrorMessage("password-reset", error) }
+        : { ok: true };
+    } catch (error) {
+      return { ok: false, message: getAuthenticationErrorMessage("password-reset", error) };
+    }
   };
 
   const updatePassword = async (password: string): Promise<AuthenticationResult> => {
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: "Password update requires Supabase configuration." };
-    const { error } = await client.auth.updateUser({ password });
-    return error ? { ok: false, message: error.message } : { ok: true };
+    try {
+      const { error } = await client.auth.updateUser({ password });
+      return error
+        ? { ok: false, message: getAuthenticationErrorMessage("password-update", error) }
+        : { ok: true };
+    } catch (error) {
+      return { ok: false, message: getAuthenticationErrorMessage("password-update", error) };
+    }
   };
 
   const isAuthenticated = Boolean(

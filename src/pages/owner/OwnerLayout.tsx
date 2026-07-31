@@ -9,10 +9,12 @@ import { canAccessOwnerPanel, useAuthentication, useCurrentUser } from "@/contex
 import { isOwnerNavigationItemActive, ownerNavigation, ownerNavigationGroups } from "@/config/ownerNavigation";
 
 export function OwnerOnlyRoute({ children }: { children: ReactNode }) {
+  const location = useLocation();
   const currentUser = useCurrentUser();
   const { isAuthenticated, isLoading } = useAuthentication();
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Verifying platform-owner access…</div>;
-  return isAuthenticated && canAccessOwnerPanel(currentUser) ? children : <Navigate to="/admin/login" replace />;
+  const requestedRoute = `${location.pathname}${location.search}${location.hash}`;
+  return isAuthenticated && canAccessOwnerPanel(currentUser) ? children : <Navigate to={`/auth/signin?returnTo=${encodeURIComponent(requestedRoute)}`} replace />;
 }
 
 function OwnerSidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, Outlet } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, Outlet } from "react-router-dom";
 import {
   Eye,
   ChevronLeft,
@@ -98,14 +98,21 @@ function SidebarContent({ collapsed, onItemClick }: { collapsed?: boolean; onIte
 export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const { isAuthenticated, isLoading, signOut } = useAuthentication();
   const { dataAuthorityReady, dataAuthorityError, publicIdentity } = useScholarData();
   const publicProfilePath = getCanonicalScholarPath(publicIdentity.publicSlug);
   const accountInitials = getScholarInitials(currentUser.name);
+  const requestedRoute = `${location.pathname}${location.search}${location.hash}`;
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/", { replace: true });
+  };
 
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Restoring your secure Scholarivo session…</div>;
-  if (!isAuthenticated) return <Navigate to="/admin/login" replace/>;
+  if (!isAuthenticated) return <Navigate to={`/auth/signin?returnTo=${encodeURIComponent(requestedRoute)}`} replace/>;
   if (dataAuthorityError) return <div className="flex min-h-screen items-center justify-center px-6 text-center text-sm text-destructive">Scholarivo stopped before displaying browser-cached scholar data: {dataAuthorityError}</div>;
   if (!dataAuthorityReady) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Loading your authoritative scholar workspace…</div>;
 
@@ -158,7 +165,7 @@ export function AdminLayout() {
                 Preview Public Profile
               </Button>
             </Link>
-            <DropdownMenu><DropdownMenuTrigger asChild><button className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary" aria-label={`Open account menu for ${currentUser.name}`}>{accountInitials}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>{currentUser.name}</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/admin/dashboard"><LayoutDashboard className="mr-2 h-4 w-4"/>Dashboard</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to={publicProfilePath}><UserRound className="mr-2 h-4 w-4"/>My Profile</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network"><Network className="mr-2 h-4 w-4"/>Scholar Network</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network?tab=saved"><Bookmark className="mr-2 h-4 w-4"/>Saved Scholars</Link></DropdownMenuItem>{canAccessOwnerPanel(currentUser) && <DropdownMenuItem asChild><Link to="/owner"><ShieldCheck className="mr-2 h-4 w-4" />Owner Control Panel</Link></DropdownMenuItem>}<DropdownMenuItem asChild><Link to="/admin/account">Account Settings</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={() => signOut()}><LogOut className="mr-2 h-4 w-4"/>Sign Out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+            <DropdownMenu><DropdownMenuTrigger asChild><button className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary" aria-label={`Open account menu for ${currentUser.name}`}>{accountInitials}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>{currentUser.name}</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/admin/dashboard"><LayoutDashboard className="mr-2 h-4 w-4"/>Dashboard</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to={publicProfilePath}><UserRound className="mr-2 h-4 w-4"/>My Profile</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network"><Network className="mr-2 h-4 w-4"/>Scholar Network</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network?tab=saved"><Bookmark className="mr-2 h-4 w-4"/>Saved Scholars</Link></DropdownMenuItem>{canAccessOwnerPanel(currentUser) && <DropdownMenuItem asChild><Link to="/owner"><ShieldCheck className="mr-2 h-4 w-4" />Owner Control Panel</Link></DropdownMenuItem>}<DropdownMenuItem asChild><Link to="/admin/account">Account Settings</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={() => { void handleSignOut(); }}><LogOut className="mr-2 h-4 w-4"/>Sign Out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
           </div>
         </header>
 
