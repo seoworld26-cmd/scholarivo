@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      width: 380px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #fafbfc;
+      color: #1e293b;
+    }
+    .header {
+      background: linear-gradient(135deg, #06224a 0%, #1e3a8a 100%);
+      color: white;
+      padding: 16px;
+      text-align: left;
+      border-bottom: 3px solid #3b82f6;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .header p {
+      margin: 4px 0 0 0;
+      font-size: 11px;
+      opacity: 0.85;
+      font-weight: 500;
+    }
+    .content {
+      padding: 16px;
+    }
+    .alert {
+      background-color: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12px;
+      color: #1e40af;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+    .button-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background-color: #2563eb;
+      color: white;
+      border: none;
+    }
+    .btn-primary:hover {
+      background-color: #1d4ed8;
+    }
+    .btn-secondary {
+      background-color: white;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-secondary:hover {
+      background-color: #f8fafc;
+      border-color: #94a3b8;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .summary-card {
+      background-color: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    .summary-card h2 {
+      margin: 0 0 6px 0;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-cols: 1fr 1fr;
+      gap: 6px 12px;
+    }
+    .summary-item {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+    .summary-value {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .summary-label {
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 500;
+    }
+    .summary-footer {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 9px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    .preview-section {
+      background-color: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    .preview-section h2 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid #f1f5f9;
+      padding-bottom: 6px;
+    }
+    .preview-list {
+      max-height: 180px;
+      overflow-y: auto;
+      font-size: 11px;
+      scrollbar-width: thin;
+    }
+    .preview-item {
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .preview-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .preview-title {
+      font-weight: 600;
+      color: #334155;
+      line-clamp: 2;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .preview-meta {
+      display: flex;
+      justify-content: space-between;
+      color: #64748b;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+    .footer-note {
+      font-size: 10.5px;
+      color: #64748b;
+      text-align: center;
+      margin-top: 16px;
+      line-height: 1.4;
+      background-color: #f1f5f9;
+      padding: 8px;
+      border-radius: 6px;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>
+      <svg id="logo-eye-fallback" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color: #3b82f6; flex-shrink: 0; margin-right: 4px;"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      <img src="assets/scholarivo-official-logo.png" alt="" width="20" height="20" style="display: none; object-fit: contain; flex-shrink: 0; margin-right: 4px;" onload="this.style.display='inline-block'; document.getElementById('logo-eye-fallback').style.display='none';" />
+      <span id="title-text">Scholarivo SyncLens</span>
+    </h1>
+    <p id="subtitle-text">Citation helper for Scholarivo</p>
+  </div>
+  
+  <div class="content">
+    <!-- Tab Alert Warning -->
+    <div id="wrong-tab-warning" class="alert">
+      Open your Google Scholar profile page or Scopus author details page, then click <strong>Scan Profile</strong>.
+    </div>
+
+    <!-- Scanning action -->
+    <div class="button-group">
+      <button id="btn-scan" class="btn-primary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+        Scan Profile
+      </button>
+    </div>
+
+    <!-- Summary Details (Hidden initially) -->
+    <div id="summary-section" class="summary-card hidden">
+      <h2>Scan Summary</h2>
+      <div class="summary-grid">
+        <div class="summary-item">
+          <span id="sum-pubs" class="summary-value">0</span>
+          <span id="label-pubs" class="summary-label">Publications</span>
+        </div>
+        <div class="summary-item" id="item-citations">
+          <span id="sum-citations" class="summary-value">-</span>
+          <span id="label-citations" class="summary-label">Citations</span>
+        </div>
+        <div class="summary-item">
+          <span id="sum-hindex" class="summary-value">-</span>
+          <span class="summary-label">h-index</span>
+        </div>
+        <div class="summary-item" id="item-i10index">
+          <span id="sum-i10index" class="summary-value">-</span>
+          <span class="summary-label">i10-index</span>
+        </div>
+      </div>
+      <div id="sum-time" class="summary-footer">
+        Extracted: -
+      </div>
+    </div>
+
+    <!-- Preview List (Hidden initially) -->
+    <div id="preview-section" class="preview-section hidden">
+      <h2>Publications Preview</h2>
+      <div id="preview-list" class="preview-list">
+        <!-- Javascript renders items here -->
+      </div>
+    </div>
+
+    <!-- Save Options (Hidden initially) -->
+    <div id="save-options" class="button-group hidden" style="margin-top: 16px; flex-wrap: wrap;">
+      <button id="btn-send" class="btn-primary" style="width: 100%; flex: none; margin-bottom: 8px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/></svg>
+        Send to Scholarivo
+      </button>
+      <button id="btn-copy" class="btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        Copy JSON
+      </button>
+      <button id="btn-download" class="btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Download JSON
+      </button>
+    </div>
+
+    <!-- Status Area -->
+    <div id="sync-status" class="alert hidden" style="margin-top: 12px; font-size: 11px; padding: 8px;"></div>
+
+    <div class="footer-note" id="footer-note">
+      Copy or download this JSON data and import it inside the <strong>Scholarivo Citation Sync Centre</strong> under the appropriate Citation Sync tab to update citation statistics.
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,530 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-navy: var(--navy);
+  --color-navy-foreground: var(--navy-foreground);
+  --color-blue-accent: var(--blue-accent);
+  --color-blue-accent-foreground: var(--blue-accent-foreground);
+  /* Dark mode specific tokens */
+  --color-dark-card: var(--dark-card);
+  --color-dark-card-hover: var(--dark-card-hover);
+  --color-dark-section: var(--dark-section);
+  --color-dark-header: var(--dark-header);
+  --color-cyan-accent: var(--cyan-accent);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.99 0.002 240);
+  --foreground: oklch(0.18 0.02 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.02 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.02 250);
+  --primary: oklch(0.28 0.09 255);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.94 0.01 240);
+  --secondary-foreground: oklch(0.28 0.09 255);
+  --muted: oklch(0.96 0.005 240);
+  --muted-foreground: oklch(0.52 0.02 250);
+  --accent: oklch(0.93 0.04 240);
+  --accent-foreground: oklch(0.28 0.09 255);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.90 0.01 240);
+  --input: oklch(0.92 0.01 240);
+  --ring: oklch(0.55 0.12 255);
+  --chart-1: oklch(0.55 0.18 255);
+  --chart-2: oklch(0.60 0.14 195);
+  --chart-3: oklch(0.65 0.16 155);
+  --chart-4: oklch(0.70 0.18 85);
+  --chart-5: oklch(0.65 0.20 30);
+  /* Navy sidebar */
+  --sidebar: oklch(0.18 0.08 260);
+  --sidebar-foreground: oklch(0.90 0.02 240);
+  --sidebar-primary: oklch(0.65 0.14 220);
+  --sidebar-primary-foreground: oklch(0.18 0.08 260);
+  --sidebar-accent: oklch(0.25 0.08 260);
+  --sidebar-accent-foreground: oklch(0.95 0.01 240);
+  --sidebar-border: oklch(0.28 0.06 260);
+  --sidebar-ring: oklch(0.55 0.12 255);
+  /* Custom brand colors */
+  --navy: oklch(0.18 0.08 260);
+  --navy-foreground: oklch(0.95 0.01 240);
+  --blue-accent: oklch(0.55 0.18 255);
+  --blue-accent-foreground: oklch(0.98 0 0);
+  /* Light mode - not used but defined for consistency */
+  --dark-card: oklch(1 0 0);
+  --dark-card-hover: oklch(0.98 0.005 240);
+  --dark-section: oklch(0.99 0.002 240);
+  --dark-header: oklch(0.99 0.002 240);
+  --cyan-accent: oklch(0.65 0.14 220);
+  /* Owner-configurable publication quality palette */
+  --quartile-q1-bg: #15803D;
+  --quartile-q1-text: #FFFFFF;
+  --quartile-q2-bg: #0369A1;
+  --quartile-q2-text: #FFFFFF;
+  --quartile-q3-bg: #B45309;
+  --quartile-q3-text: #FFFFFF;
+  --quartile-q4-bg: #C2410C;
+  --quartile-q4-text: #FFFFFF;
+  --quartile-other-bg: #E2E8F0;
+  --quartile-other-text: #334155;
+}
+
+/* Dark Navy Premium Theme - Default Dark Mode */
+.dark {
+  /* Main background */
+  --background: oklch(0.08 0.03 260);
+  /* Section backgrounds */
+  --dark-section: oklch(0.10 0.04 260);
+  /* Header background */
+  --dark-header: oklch(0.09 0.04 260);
+  /* Card backgrounds - premium navy */
+  --card: oklch(0.12 0.05 265);
+  --dark-card: oklch(0.11 0.05 265);
+  /* Card hover - slightly lighter navy */
+  --dark-card-hover: oklch(0.15 0.06 265);
+  /* Text colors - high contrast */
+  --foreground: oklch(0.98 0.01 240);
+  --card-foreground: oklch(0.98 0.01 240);
+  --popover: oklch(0.12 0.05 265);
+  --popover-foreground: oklch(0.98 0.01 240);
+  /* Primary - cyan accent for prominence */
+  --primary: oklch(0.65 0.14 220);
+  --primary-foreground: oklch(0.10 0.03 260);
+  /* Secondary */
+  --secondary: oklch(0.18 0.05 265);
+  --secondary-foreground: oklch(0.95 0.01 240);
+  /* Muted */
+  --muted: oklch(0.16 0.05 265);
+  --muted-foreground: oklch(0.70 0.03 250);
+  /* Accent */
+  --accent: oklch(0.20 0.06 265);
+  --accent-foreground: oklch(0.95 0.01 240);
+  /* Destructive */
+  --destructive: oklch(0.65 0.20 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  /* Borders - blue tinted for dark mode */
+  --border: oklch(0.30 0.06 255 / 35%);
+  --input: oklch(0.30 0.06 255 / 40%);
+  --ring: oklch(0.65 0.14 220);
+  /* Chart colors - cyan and blue accent */
+  --chart-1: oklch(0.65 0.14 220);
+  --chart-2: oklch(0.55 0.18 255);
+  --chart-3: oklch(0.70 0.16 160);
+  --chart-4: oklch(0.75 0.18 85);
+  --chart-5: oklch(0.70 0.20 30);
+  /* Sidebar - deeper navy */
+  --sidebar: oklch(0.08 0.05 265);
+  --sidebar-foreground: oklch(0.92 0.01 240);
+  --sidebar-primary: oklch(0.65 0.14 220);
+  --sidebar-primary-foreground: oklch(0.08 0.03 260);
+  --sidebar-accent: oklch(0.14 0.05 265);
+  --sidebar-accent-foreground: oklch(0.98 0.01 240);
+  --sidebar-border: oklch(0.25 0.05 265);
+  --sidebar-ring: oklch(0.65 0.14 220);
+  /* Brand colors */
+  --navy: oklch(0.08 0.05 265);
+  --navy-foreground: oklch(0.98 0.01 240);
+  --blue-accent: oklch(0.55 0.18 255);
+  --blue-accent-foreground: oklch(0.98 0 0);
+  /* Cyan accent for dark mode numbers/highlights */
+  --cyan-accent: oklch(0.70 0.15 195);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+}
+
+/* Owner-configured public-site tokens. Defaults mirror the pre-settings Scholarivo design. */
+.scholarivo-public {
+  background: var(--scholarivo-page-bg, #F8FAFC);
+  color: var(--scholarivo-text-primary, #0F172A);
+  font-family: var(--scholarivo-font, 'Inter', system-ui, sans-serif);
+  font-weight: var(--scholarivo-body-weight, 400);
+}
+.scholarivo-public h1, .scholarivo-public h2, .scholarivo-public h3 { font-weight: var(--scholarivo-heading-weight, 700); }
+.scholarivo-public a:focus-visible, .scholarivo-public button:focus-visible { outline: 2px solid var(--scholarivo-accent, #2563EB); outline-offset: 2px; }
+.scholarivo-public .scholarivo-design-card { border-radius: var(--scholarivo-radius-card, 12px); box-shadow: var(--scholarivo-shadow-card, 0 8px 24px rgba(15,23,42,.08)); }
+.scholarivo-appearance-dark { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  .scholarivo-appearance-system { color-scheme: dark; background: #071225; color: #F8FAFC; }
+}
+.scholarivo-card-animation-lift:hover { transform: translateY(-3px); }
+.scholarivo-card-animation-fade { animation: scholarivoDesignFade .45s ease-out both; }
+.scholarivo-card-animation-gentle-bounce { animation: scholarivoDesignBounce .5s ease-out both; }
+@keyframes scholarivoDesignFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes scholarivoDesignBounce { 0% { opacity: 0; transform: translateY(8px); } 70% { transform: translateY(-2px); } 100% { opacity: 1; transform: none; } }
+.scholarivo-motion-off *, .scholarivo-motion-off *::before, .scholarivo-motion-off *::after { animation: none !important; transition-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="shared-public-header"],
+  [data-testid="shared-public-header"] * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+  .scholarivo-public *, .scholarivo-public *::before, .scholarivo-public *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
+
+/* Dark Glass Theme - for glass morphism style */
+.dark-glass {
+  --card: oklch(0.15 0.04 265 / 60%);
+  --dark-card: oklch(0.15 0.04 265 / 60%);
+  --dark-card-hover: oklch(0.18 0.05 265 / 70%);
+}
+
+.dark-glass .glass-card {
+  background: oklch(0.15 0.04 265 / 50%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid oklch(0.40 0.08 255 / 25%);
+}
+
+/* Dark Executive Theme - deeper navy with gold accent */
+.dark-executive {
+  --card: oklch(0.10 0.04 265);
+  --dark-card: oklch(0.10 0.04 265);
+  --dark-card-hover: oklch(0.13 0.05 265);
+  --primary: oklch(0.75 0.12 85);
+  --primary-foreground: oklch(0.10 0.03 260);
+}
+
+/* Glassmorphism utility - light mode */
+.glass-card {
+  background: oklch(1 0 0 / 70%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid oklch(0.90 0.01 240 / 60%);
+}
+
+/* Dark mode glass card - premium navy styling */
+.dark .glass-card {
+  background: oklch(0.11 0.05 265);
+  border: 1px solid oklch(0.30 0.06 255 / 30%);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 25%);
+}
+
+.dark .glass-card:hover {
+  background: oklch(0.14 0.05 265);
+  border: 1px solid oklch(0.55 0.14 220 / 35%);
+}
+
+/* Hover lift animation */
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px oklch(0.18 0.08 260 / 12%);
+}
+
+.dark .hover-lift:hover {
+  box-shadow: 0 8px 25px oklch(0 0 0 / 35%);
+}
+
+/* Section reveal animation */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.5s ease forwards;
+}
+
+/* Animated counter */
+@keyframes countUp {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-count {
+  animation: countUp 0.8s ease forwards;
+}
+
+/* Scholarivo authentication experience */
+.scholarivo-auth-stage {
+  background:
+    linear-gradient(145deg, #f8fbff 0%, #eef6ff 48%, #f7fbfc 100%);
+}
+
+.scholarivo-auth-dots {
+  background-image: radial-gradient(circle, rgb(37 99 168 / 16%) 1px, transparent 1.25px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 70%), transparent 82%);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.scholarivo-auth-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(4px);
+  opacity: 0.65;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.scholarivo-auth-blob-one {
+  left: -9rem;
+  top: -8rem;
+  height: 25rem;
+  width: 25rem;
+  background: radial-gradient(circle at 65% 65%, rgb(147 197 253 / 68%), rgb(219 234 254 / 20%) 70%);
+  animation: scholarivoAuthFloatOne 18s ease-in-out infinite alternate;
+}
+
+.scholarivo-auth-blob-two {
+  bottom: -10rem;
+  right: -8rem;
+  height: 29rem;
+  width: 29rem;
+  background: radial-gradient(circle at 35% 30%, rgb(94 234 212 / 28%), rgb(191 219 254 / 42%) 62%, transparent 76%);
+  animation: scholarivoAuthFloatTwo 22s ease-in-out infinite alternate;
+}
+
+.scholarivo-auth-blob-three {
+  right: 14%;
+  top: 13%;
+  height: 10rem;
+  width: 10rem;
+  background: radial-gradient(circle, rgb(186 230 253 / 35%), transparent 72%);
+  animation: scholarivoAuthFloatThree 16s ease-in-out infinite alternate;
+}
+
+.scholarivo-auth-card {
+  animation: scholarivoAuthCardEnter 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 768px) and (max-height: 920px) {
+  .scholarivo-auth-stage {
+    padding-block: 0.75rem;
+  }
+
+  .scholarivo-auth-card {
+    padding: 1rem 1.5rem;
+  }
+
+  .scholarivo-auth-header {
+    gap: 0.75rem;
+  }
+
+  .scholarivo-auth-header > div:last-child {
+    gap: 0.35rem;
+  }
+
+  .scholarivo-auth-body {
+    margin-top: 1rem;
+  }
+
+  .scholarivo-auth-footer {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+  }
+
+  .scholarivo-auth-academic-summary {
+    margin-bottom: 0.75rem;
+    padding-block: 0.6rem;
+  }
+
+  .scholarivo-auth-academic-summary > p:nth-of-type(2) {
+    display: none;
+  }
+
+  .scholarivo-auth-form {
+    gap: 0.75rem;
+  }
+}
+
+@media (min-width: 768px) and (max-height: 820px) {
+  .scholarivo-auth-academic-summary > div {
+    display: none;
+  }
+}
+
+@keyframes scholarivoAuthFloatOne {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(2.5rem, 1.75rem, 0) scale(1.05); }
+}
+
+@keyframes scholarivoAuthFloatTwo {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(-2.25rem, -1.5rem, 0) rotate(5deg); }
+}
+
+@keyframes scholarivoAuthFloatThree {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-1rem, 1.25rem, 0); }
+}
+
+@keyframes scholarivoAuthCardEnter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scholarivo-auth-blob,
+  .scholarivo-auth-card {
+    animation: none;
+  }
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: oklch(0.75 0.02 250);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.60 0.05 255);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: oklch(0.30 0.04 260);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.40 0.05 255);
+}
+
+/* Dark mode metric numbers - cyan/blue accent */
+.dark .metric-value {
+  color: oklch(0.70 0.15 195);
+}
+
+/* Dark mode section divider */
+.dark .section-divider {
+  border-color: oklch(0.30 0.06 255 / 25%);
+}
+
+/* Global overflow and box-sizing overrides */
+html, body {
+  overflow-x: clip !important;
+}
+
+* {
+  box-sizing: border-box !important;
+}
+
+img, svg {
+  max-width: 100% !important;
+}
+
+/* Keep native file controls visibly actionable across journal dataset uploaders. */
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.375rem;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 0.3rem 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover { background: #e2e8f0; }
+input[type="file"]:focus-visible::file-selector-button { outline: 2px solid #2563eb; outline-offset: 2px; }
+input[type="file"]:disabled::file-selector-button { cursor: not-allowed; opacity: 0.55; }
+
+/* Shared Owner Platform Settings viewport geometry. */
+div.flex.h-screen:has(> aside.w-64) { --owner-sidebar-current-width: 16rem; }
+div.flex.h-screen:has(> aside.w-16) { --owner-sidebar-current-width: 4rem; }
+
+main:has(nav[aria-label="Platform Settings sections"]) {
+  --settings-action-bar-height: 5.5rem;
+  scroll-padding-top: 6rem;
+  scroll-padding-bottom: calc(var(--settings-action-bar-height) + 2rem);
+  padding-bottom: calc(var(--settings-action-bar-height) + 2rem);
+}
+
+/* This is the single shared action bar rendered by OwnerPlatformDesignSettings. */
+div.flex.h-screen .platform-settings-action-bar {
+  position: fixed;
+  left: var(--owner-sidebar-current-width, 16rem);
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  width: auto;
+  margin: 0;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  border-bottom: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+  box-shadow: 0 -8px 24px rgb(15 23 42 / 0.10);
+}
+
+main:has(nav[aria-label="Platform Settings sections"]) :is(input, select, button, textarea) {
+  scroll-margin-top: 6rem;
+  scroll-margin-bottom: calc(var(--settings-action-bar-height) + 2rem);
+}
+
+@media (max-width: 1023px) {
+  div.flex.h-screen { --owner-sidebar-current-width: 0px; }
+  main:has(nav[aria-label="Platform Settings sections"]) {
+    --settings-action-bar-height: 10rem;
+  }
+  div.flex.h-screen .platform-settings-action-bar {
+    left: 0;
+    max-width: 100vw;
+    border-radius: 0;
+  }
+}

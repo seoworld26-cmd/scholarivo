@@ -1,0 +1,48 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+build
+coverage
+.vite/
+.cache/
+*.tmp
+*.temp
+*.local
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+.supabase/
+supabase/.temp/
+
+# Standalone/reference projects and replaceable local working copies
+GitHub/
+Scholarivo-Layout1-main/
+Scholarivo-Layout1-main.zip
+Scholarivo Backup.zip
+scratch/
+quota-checkpoint/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
