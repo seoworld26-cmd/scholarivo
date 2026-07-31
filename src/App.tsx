@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 // Public layout + pages
 import { PublicNav } from "@/components/PublicNav";
 import { PublicFooter } from "@/components/PublicFooter";
-import { PublicHome } from "@/pages/public/PublicHome";
+import { MarketingLandingPage } from "@/pages/marketing/MarketingLandingPage";
 import { PublicPublications } from "@/pages/public/PublicPublications";
 import { PublicProjects } from "@/pages/public/PublicProjects";
 import { PublicResearch } from "@/pages/public/PublicResearch";
@@ -109,11 +109,7 @@ export function App() {
         {/* Public Website */}
         <Route
           path="/"
-          element={
-            <PublicLayout>
-              <PublicHome />
-            </PublicLayout>
-          }
+          element={<MarketingLandingPage />}
         />
         <Route
           path="/profile"
