@@ -1338,6 +1338,13 @@
 
 .slp-network-svg g {
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.slp-network-svg .slp-network-hit-target {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
 }
 
 .slp-network-svg circle {
@@ -1354,6 +1361,15 @@
 
 .slp-network-svg g.is-selected circle {
   fill: #d6e8ff;
+  stroke: var(--slp-blue);
+  stroke-width: 4;
+}
+
+.slp-network-svg g:focus-visible {
+  outline: none;
+}
+
+.slp-network-svg g:focus-visible circle {
   stroke: var(--slp-blue);
   stroke-width: 4;
 }

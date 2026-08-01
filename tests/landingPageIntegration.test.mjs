@@ -62,6 +62,14 @@ test("interactive controls and accessible fallbacks are present", () => {
   assert.match(landing, /aria-label="Citation chart style"/);
   assert.match(landing, /Donut chart: 28 Q1, 16 Q2, 8 Q3 and 4 Q4 publications/);
   assert.match(landing, /Illustrative scholar collaboration network/);
+  assert.match(landing, /data-network-node-id=\{node\.id\}/);
+  assert.match(landing, /aria-pressed=\{selected === node\.id\}/);
+  assert.match(landing, /onPointerDown=\{\(event\) =>/);
+  assert.match(landing, /event\.key === "Enter" \|\| event\.key === " "/);
+  assert.match(landing, /className="slp-network-hit-target"/);
+  assert.match(landing, /width=\{96\} height=\{96\}/);
+  assert.match(styles, /\.slp-network-svg \.slp-network-hit-target[\s\S]*pointer-events: all/);
+  assert.match(styles, /\.slp-network-svg g:focus-visible circle/);
   assert.match(landing, /Skip to main content/);
 });
 

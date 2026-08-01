@@ -567,9 +567,15 @@ function CollaborationNetwork() {
           <g
             key={node.id}
             className={selected === node.id ? "is-selected" : undefined}
+            data-network-node-id={node.id}
             role="button"
             tabIndex={0}
+            aria-pressed={selected === node.id}
             aria-label={`${node.name}, ${node.field}, illustrative network node`}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              chooseNode(node.id);
+            }}
             onClick={() => chooseNode(node.id)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
@@ -578,6 +584,7 @@ function CollaborationNetwork() {
               }
             }}
           >
+            <rect className="slp-network-hit-target" x={node.x - 48} y={node.y - 36} width={96} height={96} rx={26} />
             <circle cx={node.x} cy={node.y} r={"central" in node && node.central ? 28 : 22} />
             {"central" in node && node.central ? (
               <path d={`M ${node.x - 10} ${node.y} L ${node.x} ${node.y - 9} L ${node.x + 10} ${node.y} L ${node.x} ${node.y + 9} Z`} />
