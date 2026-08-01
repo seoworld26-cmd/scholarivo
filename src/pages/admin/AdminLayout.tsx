@@ -22,6 +22,7 @@ import { canAccessOwnerPanel, useAuthentication, useCurrentUser } from "@/contex
 import { isScholarNavigationItemActive, scholarNavigation, scholarNavigationGroups } from "@/config/scholarNavigation";
 import { getCanonicalScholarPath } from "@/lib/publicRoutes";
 import { getScholarInitials } from "@/lib/scholarIdentity";
+import { requiresScholarOnboarding } from "@/lib/onboarding";
 
 function SidebarContent({ collapsed, onItemClick }: { collapsed?: boolean; onItemClick?: () => void }) {
   const location = useLocation();
@@ -101,7 +102,8 @@ export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
-  const { isAuthenticated, isLoading, signOut } = useAuthentication();
+  const authentication = useAuthentication();
+  const { isAuthenticated, isLoading, signOut } = authentication;
   const { dataAuthorityReady, dataAuthorityError, publicIdentity } = useScholarData();
   const publicProfilePath = getCanonicalScholarPath(publicIdentity.publicSlug);
   const accountInitials = getScholarInitials(currentUser.name);
@@ -113,6 +115,7 @@ export function AdminLayout() {
 
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Restoring your secure Scholarivo session…</div>;
   if (!isAuthenticated) return <Navigate to={`/auth/signin?returnTo=${encodeURIComponent(requestedRoute)}`} replace/>;
+  if (requiresScholarOnboarding({ authenticated: isAuthenticated, role: authentication.accountRole, status: authentication.scholar?.onboardingStatus })) return <Navigate to="/onboarding" replace/>;
   if (dataAuthorityError) return <div className="flex min-h-screen items-center justify-center px-6 text-center text-sm text-destructive">Scholarivo stopped before displaying browser-cached scholar data: {dataAuthorityError}</div>;
   if (!dataAuthorityReady) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Loading your authoritative scholar workspace…</div>;
 

@@ -7,13 +7,15 @@ import { Lock, Mail, Eye, EyeOff } from "lucide-react";
 import { useAuthentication } from "@/context/CurrentUserContext";
 import { ScholarivoAuthNotice, ScholarivoAuthShell } from "@/components/auth/ScholarivoAuthShell";
 import { isValidEmail, safeAuthenticationReturnTo } from "@/lib/authentication";
+import { requiresScholarOnboarding } from "@/lib/onboarding";
 
 const academicCapabilities = ["Publications Manager", "Research Metrics", "Share Studio", "Scholar Network"];
 
 export function AdminLogin() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { signIn, signInDemo, mode, isLoading, isAuthenticated, configurationError } = useAuthentication();
+  const authentication = useAuthentication();
+  const { signIn, signInDemo, mode, isLoading, isAuthenticated, configurationError } = authentication;
   const [showPass, setShowPass] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +56,7 @@ export function AdminLogin() {
   };
 
   if (isLoading && !submitting) return <ScholarivoAuthShell title="Restoring your session" description="Scholarivo is securely checking your account."><p role="status" className="text-sm text-muted-foreground">Please wait…</p></ScholarivoAuthShell>;
-  if (isAuthenticated) return <Navigate to={getReturnTo()} replace />;
+  if (isAuthenticated) return <Navigate to={requiresScholarOnboarding({ authenticated: true, role: authentication.accountRole, status: authentication.scholar?.onboardingStatus }) ? "/onboarding" : getReturnTo()} replace />;
 
   return (
     <ScholarivoAuthShell

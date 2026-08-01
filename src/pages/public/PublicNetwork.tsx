@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Bookmark, Filter, Network, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { useScholarData } from "@/context/ScholarDataContext";
 import { DEFAULT_SCHOLAR_NETWORK_FLAGS, type NetworkDirectoryResult, type NetworkFilters, type NetworkRecommendation, type NetworkSort } from "@/lib/scholarNetworkRepository";
 import { clearRecentScholars, queryNetworkDirectory, readNetworkFlags, readRecentScholars, readSavedScholars, ScholarNetworkGatewayError, setSavedScholar } from "@/lib/scholarNetworkGateway";
 import { toast } from "sonner";
+import { requiresScholarOnboarding } from "@/lib/onboarding";
 
 type NetworkTab = "discover" | "recommended" | "saved" | "recent";
 const SORTS: Array<[NetworkSort, string]> = [["recommended", "Recommended"], ["relevance", "Most Relevant"], ["name-asc", "Name A–Z"], ["name-desc", "Name Z–A"], ["updated", "Recently Updated"], ["h-index", "Highest h-index"], ["publications", "Most Publications"], ["citations", "Most Cited"]];
@@ -64,6 +65,7 @@ export function PublicNetwork() {
   const activeFilters = [["field", filters.field], ["interest", filters.interest], ["institution", filters.institution], ["country", filters.country], ["designation", filters.designation], ["method", filters.method], ["industry", filters.industry], ["collaboration", filters.collaboration ? "Open to collaboration" : undefined], ["scopus", filters.scopus ? "Scopus profile" : undefined], ["orcid", filters.orcid ? "ORCID linked" : undefined], ["minH", filters.minHIndex != null ? `h-index ${filters.minHIndex}+` : undefined], ["minPubs", filters.minPublications != null ? `${filters.minPublications}+ publications` : undefined]].filter((entry): entry is [string, string] => Boolean(entry[1]));
   const toggleSaved = async (scholar: NetworkRecommendation, saved: boolean) => { const result = await setSavedScholar(viewerScholarId, scholar.scholarId, saved); if (!result.ok) { toast.error(result.reason); return; } setSavedIds(current => { const next = new Set(current); if (saved) next.add(scholar.scholarId); else next.delete(scholar.scholarId); return next; }); if (!saved && tab === "saved") setRelationshipRows(current => current.filter(item => item.scholarId !== scholar.scholarId)); toast.success(saved ? `${scholar.name} saved.` : `${scholar.name} removed from Saved Scholars.`); };
   if (authentication.isLoading || !flagsLoaded) return <NetworkState title="Loading Scholar Network" description="Resolving your secure session and platform access…"/>;
+  if (requiresScholarOnboarding({ authenticated: authentication.isAuthenticated, role: authentication.accountRole, status: authentication.scholar?.onboardingStatus })) return <Navigate to="/onboarding" replace/>;
   if (!flags.networkEnabled) return <NetworkState title="Scholar Network is currently unavailable" description="The platform Network feature is disabled."/>;
   if (!member) return <NetworkState title="Scholar Network sign-in required" description="Sign in with an active, completed Scholarivo scholar profile to discover researchers and collaboration opportunities." action={<Button asChild><Link to={`/auth/signin?returnTo=${encodeURIComponent("/network")}`}>Sign in</Link></Button>}/>;
   if ((tab === "discover" || tab === "recommended") && !directoryResolved) return <NetworkState title="Loading Scholar Network" description="Your authenticated scholar membership is confirmed. Loading the directory…"/>;

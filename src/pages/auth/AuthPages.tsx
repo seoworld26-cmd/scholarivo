@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthentication } from "@/context/CurrentUserContext";
-import { completeScholarOnboarding } from "@/lib/supabaseOnboardingRepository";
 import { ScholarivoAuthNotice, ScholarivoAuthShell } from "@/components/auth/ScholarivoAuthShell";
 import { isSecurePassword, isValidEmail, MINIMUM_PASSWORD_LENGTH } from "@/lib/authentication";
+import { requiresScholarOnboarding } from "@/lib/onboarding";
 
 function AuthShell({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return <ScholarivoAuthShell title={title} description={description} footer={<div className="text-center"><Link to="/auth/signin" className="text-sm font-semibold text-primary hover:underline">Back to sign in</Link></div>}>{children}</ScholarivoAuthShell>;
@@ -46,7 +46,7 @@ export function ScholarSignUp() {
       }
       const result = await signUp(form.email.trim(), form.password, form.name.trim());
       if (result.ok && !result.verificationRequired) {
-        navigate("/admin", { replace: true });
+        navigate("/onboarding", { replace: true });
         return;
       }
       setStatus({
@@ -63,7 +63,7 @@ export function ScholarSignUp() {
   if (isLoading && !submitting) return <AuthShell title="Restoring your session" description="Scholarivo is securely checking your account."><p role="status" className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
   if (isAuthenticated) return <Navigate to="/admin" replace />;
   return <AuthShell title="Create a Scholarivo account" description="Build a secure scholar workspace for your profile, publications, projects, and research impact.">
-    <div className="mb-7"><ScholarivoAuthNotice>{mode === "local-development" ? "Development mode uses the existing local scholar workspace and continues directly to the dashboard." : "Your scholar profile remains private and unpublished until onboarding and account activation are completed."}</ScholarivoAuthNotice></div>
+    <div className="mb-7"><ScholarivoAuthNotice>{mode === "local-development" ? "Development mode uses the existing local scholar workspace and continues directly to the dashboard." : "After creating your account, you will connect ORCID and review the foundation of your Scholarivo profile. Google Scholar can also be added during onboarding."}</ScholarivoAuthNotice></div>
     <form onSubmit={submit} className="space-y-5" noValidate>
       <div className="space-y-2.5"><Label htmlFor="scholarivo-signup-name">Full name</Label><Input id="scholarivo-signup-name" className="h-11" autoComplete="name" value={form.name} onChange={event => { setForm({ ...form, name: event.target.value }); setFieldErrors(current => ({ ...current, name: undefined })); }} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? "scholarivo-signup-name-error" : undefined} required maxLength={120}/>{fieldErrors.name && <p id="scholarivo-signup-name-error" role="alert" className="text-xs font-medium text-rose-700">{fieldErrors.name}</p>}</div>
       <div className="space-y-2.5"><Label htmlFor="scholarivo-signup-email">Email</Label><Input id="scholarivo-signup-email" className="h-11" type="email" autoComplete="email" value={form.email} onChange={event => { setForm({ ...form, email: event.target.value }); setFieldErrors(current => ({ ...current, email: undefined })); }} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "scholarivo-signup-email-error" : undefined} required/>{fieldErrors.email && <p id="scholarivo-signup-email-error" role="alert" className="text-xs font-medium text-rose-700">{fieldErrors.email}</p>}</div>
@@ -143,36 +143,9 @@ export function UpdatePassword() {
 }
 
 export function AuthCallback() {
-  const { isLoading, isAuthenticated, configurationError } = useAuthentication();
-  if (isLoading) return <AuthShell title="Verifying your account" description="Scholarivo is securely restoring your session."><p className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
-  if (isAuthenticated) return <Navigate to="/admin" replace/>;
-  return <AuthShell title="Verification could not be completed" description={configurationError || "The link may be expired or invalid."}><p className="text-sm text-muted-foreground">Request a new verification or password-reset email and try again.</p></AuthShell>;
-}
-
-export function ScholarOnboarding() {
   const authentication = useAuthentication();
-  const [form, setForm] = useState({ displayName: authentication.user.name, publicSlug: "", affiliation: "", designation: "", researchField: "", interests: "", joinNetwork: false, publishProfile: false });
-  const [status, setStatus] = useState<string>();
-  if (authentication.isLoading) return <AuthShell title="Restoring your session" description="Scholarivo is securely checking your scholar account."><p role="status" className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
-  if (authentication.mode !== "supabase" || !authentication.isAuthenticated || !authentication.scholarId) return <Navigate to="/auth/signin?returnTo=%2Fauth%2Fonboarding" replace/>;
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    try {
-      const message = await completeScholarOnboarding({
-        scholarId: authentication.scholarId!,
-        displayName: form.displayName,
-        publicSlug: form.publicSlug,
-        affiliation: form.affiliation,
-        designation: form.designation,
-        researchField: form.researchField,
-        interests: form.interests.split(",").map(value => value.trim()).filter(Boolean),
-        joinNetwork: form.joinNetwork,
-        publishProfile: form.publishProfile,
-      });
-      setStatus(message);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Onboarding could not be completed.");
-    }
-  };
-  return <AuthShell title="Complete scholar onboarding" description="Set your stable scholar identity and choose whether to publish. Optional metrics can be added later."><form onSubmit={submit} className="space-y-4"><div><Label>Display name</Label><Input value={form.displayName} onChange={event => setForm({ ...form, displayName: event.target.value })} required/></div><div><Label>Public address</Label><Input value={form.publicSlug} placeholder="muhammad-ahmad" onChange={event => setForm({ ...form, publicSlug: event.target.value.toLowerCase() })} required/></div><div><Label>Affiliation</Label><Input value={form.affiliation} onChange={event => setForm({ ...form, affiliation: event.target.value })}/></div><div><Label>Designation</Label><Input value={form.designation} onChange={event => setForm({ ...form, designation: event.target.value })}/></div><div><Label>Primary research field</Label><Input value={form.researchField} onChange={event => setForm({ ...form, researchField: event.target.value })}/></div><div><Label>Research interests</Label><Input value={form.interests} placeholder="ESG, Finance, Working capital" onChange={event => setForm({ ...form, interests: event.target.value })}/></div><label className="flex gap-2 text-sm"><input type="checkbox" checked={form.joinNetwork} onChange={event => setForm({ ...form, joinNetwork: event.target.checked })}/>Prepare my profile for Scholar Network participation</label><label className="flex gap-2 text-sm"><input type="checkbox" checked={form.publishProfile} onChange={event => setForm({ ...form, publishProfile: event.target.checked })}/>Publish my public profile after activation</label>{status && <p role="status" className="rounded-lg bg-muted p-3 text-sm">{status}</p>}<Button className="w-full">Complete onboarding</Button></form></AuthShell>;
+  const { isLoading, isAuthenticated, configurationError } = authentication;
+  if (isLoading) return <AuthShell title="Verifying your account" description="Scholarivo is securely restoring your session."><p className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
+  if (isAuthenticated) return <Navigate to={requiresScholarOnboarding({ authenticated: true, role: authentication.accountRole, status: authentication.scholar?.onboardingStatus }) ? "/onboarding" : "/admin"} replace/>;
+  return <AuthShell title="Verification could not be completed" description={configurationError || "The link may be expired or invalid."}><p className="text-sm text-muted-foreground">Request a new verification or password-reset email and try again.</p></AuthShell>;
 }

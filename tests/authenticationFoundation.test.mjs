@@ -57,7 +57,7 @@ test("protected routes preserve safe destinations and sign-out returns to public
   assert.match(helper, /requested\.startsWith\("\/\/"\)/);
   assert.match(helper, /requested\.startsWith\("\/auth\/"\)/);
   assert.match(login, /safeAuthenticationReturnTo\(searchParams\.get\("returnTo"\)\)/);
-  assert.match(login, /<Navigate to=\{getReturnTo\(\)\} replace/);
+  assert.match(login, /requiresScholarOnboarding[\s\S]*"\/onboarding" : getReturnTo\(\)/);
   assert.match(admin, /encodeURIComponent\(requestedRoute\)/);
   assert.match(owner, /encodeURIComponent\(requestedRoute\)/);
   assert.match(admin, /await signOut\(\);[\s\S]*navigate\("\/", \{ replace: true \}\)/);

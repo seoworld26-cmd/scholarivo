@@ -6,7 +6,7 @@ import { getAuthenticationErrorMessage, normalizeEmail } from "@/lib/authenticat
 
 export type ScholarivoRole = "platform_owner" | "platform_admin" | "scholar";
 export type ScholarStatus = "pending" | "active" | "suspended" | "deactivated" | "deleted";
-export type OnboardingStatus = "not_started" | "in_progress" | "completed";
+export type OnboardingStatus = "not_started" | "in_progress" | "identity_pending" | "profile_review_pending" | "completed";
 
 export interface CurrentScholar {
   id: string;
@@ -15,6 +15,13 @@ export interface CurrentScholar {
   publicSlug: string;
   status: ScholarStatus;
   onboardingStatus: OnboardingStatus;
+  onboardingStep: number;
+  onboardingStartedAt: string | null;
+  onboardingCompletedAt: string | null;
+  googleScholarProfileUrl: string;
+  googleScholarUserId: string;
+  orcidId: string;
+  orcidConnectedAt: string | null;
   publicEnabled: boolean;
   isTestAccount: boolean;
 }
@@ -72,7 +79,7 @@ const safeStatus = (value: unknown): ScholarStatus =>
     ? value as ScholarStatus
     : "pending";
 const safeOnboarding = (value: unknown): OnboardingStatus =>
-  ["not_started", "in_progress", "completed"].includes(String(value))
+  ["not_started", "in_progress", "identity_pending", "profile_review_pending", "completed"].includes(String(value))
     ? value as OnboardingStatus
     : "not_started";
 
@@ -96,7 +103,7 @@ async function loadSupabaseIdentity(session: Session): Promise<{
   if (!client) return { user: anonymousUser, scholar: null };
   const { data, error } = await client
     .from("profiles")
-    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,is_test_account,scholar_public_identity(public_slug,public_enabled)")
+    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,onboarding_step,onboarding_started_at,onboarding_completed_at,google_scholar_profile_url,google_scholar_user_id,orcid_id,orcid_connected_at,is_test_account,scholar_public_identity(public_slug,public_enabled)")
     .eq("auth_user_id", session.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -117,6 +124,13 @@ async function loadSupabaseIdentity(session: Session): Promise<{
     publicSlug: String(identity?.public_slug || ""),
     status: safeStatus(data.status),
     onboardingStatus: safeOnboarding(data.onboarding_status),
+    onboardingStep: Number.isFinite(Number(data.onboarding_step)) ? Number(data.onboarding_step) : 1,
+    onboardingStartedAt: data.onboarding_started_at ? String(data.onboarding_started_at) : null,
+    onboardingCompletedAt: data.onboarding_completed_at ? String(data.onboarding_completed_at) : null,
+    googleScholarProfileUrl: String(data.google_scholar_profile_url || ""),
+    googleScholarUserId: String(data.google_scholar_user_id || ""),
+    orcidId: String(data.orcid_id || ""),
+    orcidConnectedAt: data.orcid_connected_at ? String(data.orcid_connected_at) : null,
     publicEnabled: identity?.public_enabled === true,
     isTestAccount: data.is_test_account === true,
   } satisfies CurrentScholar : null;

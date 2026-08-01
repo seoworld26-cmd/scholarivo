@@ -19,6 +19,13 @@ const localScholar: CurrentScholar = {
   publicSlug: "muhammad-ahmad",
   status: "active",
   onboardingStatus: "completed",
+  onboardingStep: 3,
+  onboardingStartedAt: null,
+  onboardingCompletedAt: null,
+  googleScholarProfileUrl: "",
+  googleScholarUserId: "",
+  orcidId: "",
+  orcidConnectedAt: null,
   publicEnabled: true,
   isTestAccount: false,
 };

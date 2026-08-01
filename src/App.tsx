@@ -18,7 +18,8 @@ import { PublicNetwork } from "@/pages/public/PublicNetwork";
 
 // Admin pages
 import { AdminLogin } from "@/pages/admin/AdminLogin";
-import { AuthCallback, ForgotPassword, ScholarOnboarding, ScholarSignUp, UpdatePassword } from "@/pages/auth/AuthPages";
+import { AuthCallback, ForgotPassword, ScholarSignUp, UpdatePassword } from "@/pages/auth/AuthPages";
+import { ScholarOnboardingPage } from "@/pages/onboarding/ScholarOnboardingPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { AdminDashboard } from "@/pages/admin/AdminDashboard";
 import { AdminProfile } from "@/pages/admin/AdminProfile";
@@ -190,7 +191,8 @@ export function App() {
         <Route path="/auth/forgot-password" element={<ForgotPassword />} />
         <Route path="/auth/update-password" element={<UpdatePassword />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
-        <Route path="/auth/onboarding" element={<ScholarOnboarding />} />
+        <Route path="/onboarding" element={<ScholarOnboardingPage />} />
+        <Route path="/auth/onboarding" element={<Navigate to="/onboarding" replace />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="dashboard" element={<AdminDashboard />} />
