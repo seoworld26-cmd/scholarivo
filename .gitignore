@@ -27,6 +27,7 @@ coverage
 *service-account*.json
 .supabase/
 supabase/.temp/
+supabase/.env.orcid
 
 # Standalone/reference projects and replaceable local working copies
 GitHub/

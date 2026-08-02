@@ -1,9 +1,64 @@
 import { getSupabaseClient } from "@/lib/supabaseClient";
-import type { GoogleScholarProfileIdentity } from "@/lib/onboarding";
+import type { GoogleScholarProfileIdentity, OrcidReviewProfile } from "@/lib/onboarding";
 
 export interface SaveOnboardingIdentityInput {
   googleScholar: GoogleScholarProfileIdentity | null;
   skipGoogleScholar: boolean;
+}
+
+const friendlyFunctionError = (message = "") => {
+  if (message.includes("duplicate_orcid")) return "This ORCID iD is already connected to another Scholarivo account. Please sign in to that account or contact Scholarivo support.";
+  if (message.includes("expired_state")) return "This ORCID connection expired. Please connect again.";
+  if (message.includes("invalid_state") || message.includes("state_")) return "The ORCID connection could not be verified. Please connect again.";
+  return "ORCID is temporarily unavailable. Please try again.";
+};
+
+export async function beginOrcidConnection(): Promise<string> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("ORCID connection requires the configured Supabase sandbox.");
+  const { data, error } = await client.functions.invoke("orcid-authorize", { body: {} });
+  if (error || typeof data?.authorizationUrl !== "string") throw new Error(friendlyFunctionError(error?.message));
+  return data.authorizationUrl;
+}
+
+export async function loadOnboardingReview(): Promise<OrcidReviewProfile | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.rpc("get_own_orcid_onboarding_review");
+  if (error) throw new Error("Your ORCID review could not be restored. Try again.");
+  return (data as OrcidReviewProfile | null) || null;
+}
+
+export async function confirmOrcidReview(input: Pick<OrcidReviewProfile, "fullName" | "affiliation" | "country" | "researchAreas" | "works">): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase onboarding is unavailable.");
+  const { error } = await client.rpc("confirm_own_orcid_onboarding_review", { p_review: input });
+  if (error) throw new Error("Your reviewed profile could not be saved. Check your full name and try again.");
+}
+
+export async function saveOptionalResearchProfiles(input: { googleScholar: GoogleScholarProfileIdentity | null; scopus: string }): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase onboarding is unavailable.");
+  const { error } = await client.rpc("save_own_optional_research_profiles", {
+    p_google_scholar_profile_url: input.googleScholar?.normalizedUrl || null,
+    p_google_scholar_user_id: input.googleScholar?.userId || null,
+    p_scopus_profile: input.scopus || null,
+  });
+  if (error) throw new Error("Your optional research profiles could not be saved.");
+}
+
+export async function completeOnboarding(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase onboarding is unavailable.");
+  const { error } = await client.rpc("complete_own_onboarding_after_verified_identity");
+  if (error) throw new Error("Confirm your reviewed ORCID profile before completing setup.");
+}
+
+export async function disconnectPendingOrcid(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase onboarding is unavailable.");
+  const { error } = await client.functions.invoke("orcid-disconnect", { body: {} });
+  if (error) throw new Error("The pending ORCID connection could not be cancelled.");
 }
 
 export async function saveOnboardingIdentity(input: SaveOnboardingIdentityInput): Promise<void> {

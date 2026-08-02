@@ -1,0 +1,15 @@
+{
+  "person": {
+    "name": { "given-names": { "value": "Aisha" }, "family-name": { "value": "Rahman" }, "credit-name": { "value": "Dr Aisha Rahman" } },
+    "addresses": { "address": [{ "country": { "value": "MY" } }] },
+    "keywords": { "keyword": [{ "content": "Machine learning" }, { "content": "Research integrity" }] }
+  },
+  "activities-summary": {
+    "employments": { "affiliation-group": [{ "summaries": [{ "employment-summary": { "organization": { "name": "Universiti Malaya" }, "start-date": { "year": { "value": "2024" } } } }] }] },
+    "works": { "group": [
+      { "work-summary": [{ "put-code": 2, "title": { "title": { "value": "Recent work" } }, "publication-date": { "year": { "value": "2026" } }, "journal-title": { "value": "Journal A" } }], "external-ids": { "external-id": [{ "external-id-type": "doi", "external-id-value": "10.1/recent" }] } },
+      { "work-summary": [{ "put-code": 1, "title": { "title": { "value": "Earlier work" } }, "publication-date": { "year": { "value": "2024" } } }] },
+      { "work-summary": [{ "put-code": 0, "title": { "title": { "value": "Old work" } }, "publication-date": { "year": { "value": "2018" } } }] }
+    ] }
+  }
+}

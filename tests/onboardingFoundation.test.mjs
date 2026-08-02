@@ -60,13 +60,13 @@ test("identity progress uses an owner-scoped RPC and completion requires verifie
 
 test("ORCID actions are honest, centralized, and externally safe", () => {
   assert.match(page, />Connect ORCID</);
-  assert.match(page, /Don’t have an ORCID iD\?/);
+  assert.match(page, /Create the account in the new tab/);
   assert.match(page, /Create an ORCID iD/);
   assert.match(helper, /orcidRegistration: "https:\/\/orcid\.org\/register"/);
   assert.match(page, /href=\{EXTERNAL_RESEARCH_IDENTITY_URLS\.orcidRegistration\}/);
   assert.match(page, /target="_blank"[\s\S]*rel="noopener noreferrer"/);
-  assert.match(page, /No information has been saved/);
-  assert.doesNotMatch(page, /orcid_connected_at|orcidId\s*:/);
+  assert.match(page, /imports only information publicly available/);
+  assert.doesNotMatch(page, /ORCID_CLIENT_SECRET|access_token/);
 });
 
 test("Google Scholar helper validates a citations profile and stores its user identifier", () => {
@@ -75,23 +75,23 @@ test("Google Scholar helper validates a citations profile and stores its user id
   assert.match(helper, /searchParams\.get\("user"\)/);
   assert.match(helper, /\^\[A-Za-z0-9_-\]\{6,64\}\$/);
   assert.match(page, /Open Google Scholar/);
-  assert.match(page, /How to copy your Google Scholar profile link/);
-  assert.match(page, /Skip Google Scholar for now/);
-  assert.match(page, /Google Scholar profile added/);
+  assert.match(page, /Copy the profile-page address/);
+  assert.match(page, /Google Scholar profile URL \(Optional\)/);
+  assert.match(page, /do not sync citation counts/);
 });
 
-test("Step 2 remains a bounded placeholder and cannot unlock the workspace", () => {
-  assert.match(page, /Your ORCID information will appear here for review after the secure ORCID connection is added/);
-  assert.match(page, /does not complete onboarding or unlock your Scholarivo workspace/);
-  assert.match(page, /Back to research identity/);
-  assert.doesNotMatch(page, /Enter dashboard|Complete onboarding/);
+test("Sprint 9B replaces the bounded placeholder with reviewed ORCID completion", () => {
+  assert.match(page, /Review imported profile/);
+  assert.match(page, /Confirm and continue/);
+  assert.match(page, /Complete setup/);
+  assert.doesNotMatch(page, /Enter dashboard/);
 });
 
 test("onboarding keeps mobile controls bounded and accessible", () => {
   assert.match(page, /min-h-\[100dvh\] overflow-x-hidden/);
   assert.match(page, /aria-live="polite"/);
-  assert.match(page, /aria-expanded=\{scholarHelpOpen\}/);
-  assert.match(page, /opens in a new tab/);
+  assert.match(page, /aria-label="Onboarding progress"/);
+  assert.match(page, /target="_blank"/);
   assert.match(page, /min-h-11/);
   assert.match(css, /max-width: 639px/);
   assert.match(css, /max-width: 100%/);

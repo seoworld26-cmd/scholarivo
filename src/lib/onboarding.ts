@@ -7,6 +7,26 @@ export const EXTERNAL_RESEARCH_IDENTITY_URLS = {
   orcidRegistration: "https://orcid.org/register",
 } as const;
 
+export interface OrcidWorkPreview {
+  id: string;
+  title: string;
+  year: number | null;
+  doi: string;
+  source: string;
+}
+
+export interface OrcidReviewProfile {
+  orcidId: string;
+  fullName: string;
+  affiliation: string;
+  affiliationChoices: string[];
+  country: string;
+  researchAreas: string[];
+  works: OrcidWorkPreview[];
+  connectedAt: string;
+  confirmedAt: string | null;
+}
+
 export interface GoogleScholarProfileIdentity {
   normalizedUrl: string;
   userId: string;
@@ -45,6 +65,23 @@ export function validateGoogleScholarProfileUrl(value: string): GoogleScholarPro
   normalized.searchParams.set("user", userId);
   normalized.searchParams.set("hl", "en");
   return { valid: true, identity: { normalizedUrl: normalized.toString(), userId } };
+}
+
+export type ScopusValidation = { valid: true; normalizedValue: string } | { valid: false; message: string };
+
+export function validateOptionalScopus(value: string): ScopusValidation {
+  const candidate = value.trim();
+  if (!candidate) return { valid: true, normalizedValue: "" };
+  if (/^\d{8,12}$/.test(candidate)) return { valid: true, normalizedValue: candidate };
+  try {
+    const url = new URL(candidate);
+    const validHost = /(^|\.)scopus\.com$/i.test(url.hostname);
+    const authorId = url.searchParams.get("authorId") || url.searchParams.get("authorID");
+    if (url.protocol === "https:" && validHost && authorId && /^\d{8,12}$/.test(authorId)) {
+      return { valid: true, normalizedValue: url.toString() };
+    }
+  } catch { /* user-facing validation below */ }
+  return { valid: false, message: "Enter an 8–12 digit Scopus Author ID or a Scopus author-profile URL." };
 }
 
 export function isOnboardingExemptRole(role: ScholarivoRole | null): boolean {
