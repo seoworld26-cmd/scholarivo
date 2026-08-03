@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpenCheck, Bug, Database, FileCheck2, Import, LayoutDashboard, Network,
+  Activity, BookOpenCheck, Bug, Database, FileCheck2, Import, LayoutDashboard, Network, RefreshCw,
   ScrollText, Settings, SlidersHorizontal, Sparkles, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 
@@ -16,6 +16,7 @@ export const ownerNavigation: OwnerNavigationItem[] = [
   { label: "Platform Overview", href: "/owner", icon: LayoutDashboard, group: "Overview" },
   { label: "Scholars", href: "/owner/scholars", icon: Users, group: "Users" },
   { label: "Plans & Features", href: "/owner/plans", icon: SlidersHorizontal, group: "Users" },
+  { label: "ORCID Synchronization", href: "/owner/orcid-sync", icon: RefreshCw, group: "Users" },
   { label: "Dataset Registry", href: "/owner/datasets", icon: Database, group: "Data" },
   { label: "Publication Quality", href: "/owner/publication-quality", icon: BookOpenCheck, group: "Data" },
   { label: "Research Intelligence", href: "/owner/research-intelligence", icon: Sparkles, group: "Data" },

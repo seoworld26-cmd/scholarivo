@@ -13,6 +13,7 @@ export interface OrcidWorkPreview {
   year: number | null;
   doi: string;
   source: string;
+  putCode?: string;
 }
 
 export interface OrcidReviewProfile {
@@ -25,6 +26,7 @@ export interface OrcidReviewProfile {
   works: OrcidWorkPreview[];
   connectedAt: string;
   confirmedAt: string | null;
+  importSummary?: { worksFound: number; worksMatched: number; worksReady: number; worksRequiringReview: number };
 }
 
 export interface GoogleScholarProfileIdentity {

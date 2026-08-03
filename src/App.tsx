@@ -53,6 +53,7 @@ import { OwnerJournalMatchReview } from "@/pages/owner/OwnerJournalMatchReview";
 import { OwnerPlatformDesignSettings } from "@/pages/owner/OwnerPlatformDesignSettings";
 import { OwnerScholarNetworkSettings } from "@/pages/owner/OwnerScholarNetworkSettings";
 import { OwnerBrowserMigration } from "@/pages/owner/OwnerBrowserMigration";
+import { OwnerOrcidSync } from "@/pages/owner/OwnerOrcidSync";
 import { PublicationQualityColourStyles } from "@/lib/publicationQualityColours";
 import { PublicRouteErrorBoundary } from "@/components/publications/PublicRouteErrorBoundary";
 import { usePlatformDesign, usePublicDesignStyle } from "@/context/PlatformDesignContext";
@@ -237,6 +238,7 @@ export function App() {
         <Route path="/owner" element={<OwnerLayout />}>
           <Route index element={<OwnerOverview />} />
           <Route path="scholars" element={<OwnerScholars />} />
+          <Route path="orcid-sync" element={<OwnerOrcidSync />} />
           <Route path="plans" element={<OwnerPlans />} />
           <Route path="datasets" element={<OwnerDatasetRegistry />} />
           <Route path="publication-quality" element={<OwnerPublicationQuality />} />

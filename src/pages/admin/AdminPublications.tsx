@@ -41,6 +41,8 @@ import { PublicationCardFrame } from "@/components/publications/PublicationCardF
 import { QuartileBadge } from "@/components/publications/QuartileBadge";
 import { usePublicationQuality } from "@/components/journal-quality/usePublicationQuality";
 import { resolvePublicationQualityBadges } from "@/lib/journalQualityResolver";
+import { useAuthentication } from "@/context/CurrentUserContext";
+import { syncOrcidPublications, type OrcidSyncResult } from "@/lib/supabaseOnboardingRepository";
 
 const getRelativeTimeString = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -699,6 +701,9 @@ export function AdminPublications() {
   const wosResolutions = useMemo(() => deriveWosBadgeResolutions(qualityResolutions), [qualityResolutions]);
   const abdcRanks = useMemo(() => deriveVerifiedAbdcRanks(qualityResolutions), [qualityResolutions]);
   const navigate = useNavigate();
+  const authentication = useAuthentication();
+  const [orcidSyncing, setOrcidSyncing] = useState(false);
+  const [orcidSyncResult, setOrcidSyncResult] = useState<OrcidSyncResult | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [editPub, setEditPub] = useState<Partial<Publication> & { id?: number; publisher?: string; url?: string; type?: string } | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -707,6 +712,19 @@ export function AdminPublications() {
   const [keywordInput, setKeywordInput] = useState("");
   const [sortBy, setSortBy] = useState("updated");
   const [citePub, setCitePub] = useState<Publication | null>(null);
+
+  const runOrcidSync = async () => {
+    if (orcidSyncing) return;
+    setOrcidSyncing(true);
+    try {
+      const result = await syncOrcidPublications();
+      setOrcidSyncResult(result);
+      setPubs(result.publications);
+      sonnerToast.success(`ORCID sync complete: ${result.worksAdded} added, ${result.worksMatched} matched.`);
+    } catch (error) {
+      sonnerToast.error(error instanceof Error ? error.message : "ORCID synchronization failed.");
+    } finally { setOrcidSyncing(false); }
+  };
 
   const [ownershipReviewModal, setOwnershipReviewModal] = useState<{
     isOpen: boolean;
@@ -1204,6 +1222,10 @@ export function AdminPublications() {
             <Upload className="h-4 w-4 text-[#2563eb]" />
             Import Records
           </Button>
+          {authentication.scholar?.orcidId && <Button variant="outline" disabled={orcidSyncing} onClick={() => void runOrcidSync()} className="gap-2 border-slate-200">
+            <RefreshCw className={`h-4 w-4 text-emerald-700 ${orcidSyncing ? "animate-spin" : ""}`} />
+            {orcidSyncing ? "Syncing ORCID…" : "Sync ORCID"}
+          </Button>}
           <Button asChild variant="outline" className="gap-2 border-slate-200">
             <Link to="/admin/publications/wos-verification-request">Request WoS verification</Link>
           </Button>
@@ -1213,6 +1235,14 @@ export function AdminPublications() {
           </Button>
         </div>
       </div>
+
+      {(orcidSyncResult || authentication.scholar?.orcidLastSyncAt) && <section aria-live="polite" className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-950">
+        <p className="font-semibold">Last successful ORCID synchronization: {new Date(orcidSyncResult?.lastSuccessfulSyncAt || authentication.scholar?.orcidLastSyncAt || "").toLocaleString()}.</p>
+        {(orcidSyncResult || authentication.scholar?.orcidLastSyncResult) && (() => {
+          const result = orcidSyncResult || authentication.scholar?.orcidLastSyncResult;
+          return <p className="mt-1">{result?.worksFound} found · {result?.worksAdded} added · {result?.worksMatched} matched · {result?.worksUpdated} updated · {result?.worksRequiringReview} requiring review</p>;
+        })()}
+      </section>}
 
       <div className="space-y-3">
         {getSortedPubs().map((pub) => (

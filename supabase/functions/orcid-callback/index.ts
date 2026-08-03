@@ -1,6 +1,7 @@
 import { appRedirect } from "../_shared/http.ts";
 import { normalizeOrcidRecord, sha256 } from "../_shared/orcid.ts";
 import { consumeOrcidState } from "../_shared/orcidState.ts";
+import { planOrcidPublicationSync } from "../_shared/orcidPublications.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 const timedFetch = (url: string, init: RequestInit) => {
@@ -35,9 +36,16 @@ Deno.serve(async request => {
     const recordResponse = await timedFetch(`${api}/${orcidId}/record`, { headers: { Accept: "application/json" } });
     if (!recordResponse.ok) return appRedirect("error");
     const normalized = normalizeOrcidRecord(orcidId, await recordResponse.json(), now);
+    const publications = await admin.from("scholar_content_records")
+      .select("id,source_record_id,payload,visibility,publication_status")
+      .eq("scholar_id", stateRow.scholar_id).eq("content_type", "publication");
+    if (publications.error) return appRedirect("error");
+    normalized.importSummary = planOrcidPublicationSync(orcidId, normalized.works, (publications.data || []).map(row => ({
+      id: row.id, sourceRecordId: row.source_record_id, payload: row.payload || {}, visibility: row.visibility, publicationStatus: row.publication_status,
+    }))).summary;
     const { error } = await admin.from("profiles").update({
       orcid_id: orcidId, orcid_connected_at: now, orcid_review_snapshot: normalized,
-      imported_profile_confirmed_at: null, onboarding_status: "profile_review_pending", onboarding_step: 2,
+      imported_profile_confirmed_at: null, orcid_excluded_put_codes: [], onboarding_status: "profile_review_pending", onboarding_step: 2,
     }).eq("id", stateRow.scholar_id).eq("auth_user_id", stateRow.auth_user_id).neq("onboarding_status", "completed");
     return error ? appRedirect(error.code === "23505" ? "duplicate" : "error") : appRedirect("connected");
   } catch { return appRedirect("error"); }

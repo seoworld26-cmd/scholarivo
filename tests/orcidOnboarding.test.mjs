@@ -55,11 +55,12 @@ test("expired and replayed state cannot be consumed twice", async () => {
   assert.match(migration, /state_hash text not null unique/);
 });
 
-test("full public ORCID record is normalized and limited to two recent works", () => {
+test("full public ORCID record keeps all works for sync while the UI limits its preview", () => {
   const profile = normalizeOrcidRecord("0000-0002-1825-0097", fixture, "2026-08-02T00:00:00Z");
   assert.equal(profile.fullName, "Dr Aisha Rahman"); assert.equal(profile.affiliation, "Universiti Malaya");
   assert.equal(profile.country, "MY"); assert.deepEqual(profile.researchAreas, ["Machine learning", "Research integrity"]);
-  assert.equal(profile.works.length, 2); assert.equal(profile.works[0].title, "Recent work"); assert.equal(profile.works[0].doi, "10.1/recent");
+  assert.equal(profile.works.length, 3); assert.equal(profile.works[0].title, "Recent work"); assert.equal(profile.works[0].putCode, "2"); assert.equal(profile.works[0].doi, "10.1/recent");
+  assert.match(page, /works\.slice\(0, 2\)/);
 });
 
 test("partially public records normalize without failing", () => {

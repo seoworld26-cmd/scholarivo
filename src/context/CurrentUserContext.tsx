@@ -22,6 +22,15 @@ export interface CurrentScholar {
   googleScholarUserId: string;
   orcidId: string;
   orcidConnectedAt: string | null;
+  orcidLastSyncAt: string | null;
+  orcidLastSyncStatus: string;
+  orcidLastSyncResult: {
+    worksFound: number;
+    worksAdded: number;
+    worksMatched: number;
+    worksUpdated: number;
+    worksRequiringReview: number;
+  } | null;
   publicEnabled: boolean;
   isTestAccount: boolean;
 }
@@ -83,6 +92,18 @@ const safeOnboarding = (value: unknown): OnboardingStatus =>
     ? value as OnboardingStatus
     : "not_started";
 
+const safeOrcidSyncResult = (value: unknown): CurrentScholar["orcidLastSyncResult"] => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const result = value as Record<string, unknown>;
+  return {
+    worksFound: Number(result.worksFound) || 0,
+    worksAdded: Number(result.worksAdded) || 0,
+    worksMatched: Number(result.worksMatched) || 0,
+    worksUpdated: Number(result.worksUpdated) || 0,
+    worksRequiringReview: Number(result.worksRequiringReview) || 0,
+  };
+};
+
 export function isValidNetworkMembership(
   authenticated: boolean,
   scholar: CurrentScholar | null,
@@ -103,7 +124,7 @@ async function loadSupabaseIdentity(session: Session): Promise<{
   if (!client) return { user: anonymousUser, scholar: null };
   const { data, error } = await client
     .from("profiles")
-    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,onboarding_step,onboarding_started_at,onboarding_completed_at,google_scholar_profile_url,google_scholar_user_id,orcid_id,orcid_connected_at,is_test_account,scholar_public_identity(public_slug,public_enabled)")
+    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,onboarding_step,onboarding_started_at,onboarding_completed_at,google_scholar_profile_url,google_scholar_user_id,orcid_id,orcid_connected_at,orcid_last_sync_at,orcid_last_sync_status,orcid_last_sync_result,is_test_account,scholar_public_identity(public_slug,public_enabled)")
     .eq("auth_user_id", session.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -131,6 +152,9 @@ async function loadSupabaseIdentity(session: Session): Promise<{
     googleScholarUserId: String(data.google_scholar_user_id || ""),
     orcidId: String(data.orcid_id || ""),
     orcidConnectedAt: data.orcid_connected_at ? String(data.orcid_connected_at) : null,
+    orcidLastSyncAt: data.orcid_last_sync_at ? String(data.orcid_last_sync_at) : null,
+    orcidLastSyncStatus: String(data.orcid_last_sync_status || ""),
+    orcidLastSyncResult: safeOrcidSyncResult(data.orcid_last_sync_result),
     publicEnabled: identity?.public_enabled === true,
     isTestAccount: data.is_test_account === true,
   } satisfies CurrentScholar : null;

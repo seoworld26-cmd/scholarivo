@@ -26,6 +26,9 @@ const localScholar: CurrentScholar = {
   googleScholarUserId: "",
   orcidId: "",
   orcidConnectedAt: null,
+  orcidLastSyncAt: null,
+  orcidLastSyncStatus: "",
+  orcidLastSyncResult: null,
   publicEnabled: true,
   isTestAccount: false,
 };

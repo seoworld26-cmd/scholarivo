@@ -61,6 +61,24 @@ export async function disconnectPendingOrcid(): Promise<void> {
   if (error) throw new Error("The pending ORCID connection could not be cancelled.");
 }
 
+export interface OrcidSyncResult {
+  worksFound: number;
+  worksAdded: number;
+  worksMatched: number;
+  worksUpdated: number;
+  worksRequiringReview: number;
+  lastSuccessfulSyncAt: string;
+  publications: Record<string, unknown>[];
+}
+
+export async function syncOrcidPublications(): Promise<OrcidSyncResult> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("ORCID synchronization requires configured Supabase.");
+  const { data, error } = await client.functions.invoke("orcid-sync", { body: {} });
+  if (error || !data || typeof data.worksFound !== "number") throw new Error("ORCID publications could not be synchronized. Try again later.");
+  return data as OrcidSyncResult;
+}
+
 export async function saveOnboardingIdentity(input: SaveOnboardingIdentityInput): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase onboarding is unavailable.");
