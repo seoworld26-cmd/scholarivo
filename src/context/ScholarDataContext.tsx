@@ -4,6 +4,7 @@ import { INITIAL_SCHOLAR_BOOTSTRAP_STATE, getScholarPublicationRuntimeDiagnostic
 import { createPublicScholarIdentity, migrateLegacyGeneratedTitleSlug, normalizePublicScholarIdentity, readActivePublicIdentity, saveActivePublicIdentity, type PublicScholarIdentity } from "@/lib/publicScholarRepository";
 import { useAuthentication } from "@/context/CurrentUserContext";
 import { getSupabaseClient, repositoryMode } from "@/lib/supabaseClient";
+import { displayCountry } from "@/lib/countryDisplay";
 import {
   scholarProfile as initialProfile,
   researchMetrics as initialMetrics,
@@ -629,12 +630,16 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         visibilityResult,
         networkResult,
         metricResult,
+        affiliationsResult,
+        researchIdentitiesResult,
       ] = await Promise.all([
-        client.from("profiles").select("id,auth_user_id,display_name,first_name,last_name,profile_photo_url,designation,affiliation,country,biography,status,created_at,updated_at").eq("id", scholarId).single(),
+        client.from("profiles").select("id,auth_user_id,display_name,first_name,last_name,profile_photo_url,designation,affiliation,country,country_code,biography,status,created_at,updated_at").eq("id", scholarId).single(),
         client.from("scholar_public_identity").select("scholar_id,public_slug,public_enabled,network_visible,allow_public_search,allow_search_engine_indexing,created_at,updated_at").eq("scholar_id", scholarId).maybeSingle(),
         client.from("scholar_visibility_settings").select("settings_json").eq("scholar_id", scholarId).maybeSingle(),
         client.from("scholar_network_settings").select("*").eq("scholar_id", scholarId).maybeSingle(),
         client.from("scholar_metric_summaries").select("*").eq("scholar_id", scholarId).maybeSingle(),
+        client.from("scholar_professional_affiliations").select("id,institution,role,department,location,start_date,end_date,currently_working,show_on_header,is_primary").eq("scholar_id", scholarId).order("is_primary", { ascending: false }).order("created_at", { ascending: true }),
+        client.from("scholar_research_identities").select("provider,external_id,profile_url,connected").eq("scholar_id", scholarId),
       ]);
       const primaryError = [
         profileResult.error,
@@ -642,6 +647,8 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         visibilityResult.error,
         networkResult.error,
         metricResult.error,
+        affiliationsResult.error,
+        researchIdentitiesResult.error,
       ].find(Boolean);
       if (primaryError) throw primaryError;
 
@@ -669,6 +676,7 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         typeof visibilityResult.data.settings_json === "object"
       ) ? visibilityResult.data.settings_json as Record<string, any> : {};
       const network = networkResult.data;
+      const researchIdentities = new Map((researchIdentitiesResult.data || []).map(row => [String(row.provider), row]));
       const metricPayload = contentRows.find(row => row.content_type === "metric")?.payload || {};
       const metrics = {
         ...metricPayload,
@@ -734,7 +742,7 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         titlePrefix: "",
         designation: String(profile.designation || ""),
         affiliation: String(profile.affiliation || ""),
-        country: String(profile.country || ""),
+        country: displayCountry(profile.country || profile.country_code || ""),
         email: authentication.user.email,
         phone: "",
         whatsapp: "",
@@ -742,9 +750,9 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         linkedin: "",
         xProfile: "",
         researchGate: "",
-        googleScholar: "",
-        orcid: "",
-        scopus: "",
+        googleScholar: String(researchIdentities.get("google_scholar")?.profile_url || ""),
+        orcid: String(researchIdentities.get("orcid")?.profile_url || ""),
+        scopus: String(researchIdentities.get("scopus")?.profile_url || ""),
         wos: "",
         personalWebsite: "",
         shortBio: String(profile.biography || ""),
@@ -762,7 +770,18 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
       setProjects(contentRows.filter(row => row.content_type === "project").map(row => row.payload));
       setInnovations([]);
       setTeachingCourses([]);
-      setExperience([]);
+      setExperience((affiliationsResult.data || []).map(row => ({
+        id: row.id,
+        company: String(row.institution || ""),
+        role: String(row.role || ""),
+        department: String(row.department || ""),
+        location: displayCountry(row.location || ""),
+        start: row.start_date ? String(row.start_date) : "",
+        end: row.currently_working ? "Present" : row.end_date ? String(row.end_date) : "",
+        currentlyWorking: row.currently_working === true,
+        showOnHeader: row.show_on_header === true,
+        primary: row.is_primary === true,
+      })));
       setAwards([]);
       setGalleryItems([]);
       setCollaborationRequests([]);

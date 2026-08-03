@@ -182,10 +182,11 @@ export function AdminProfile() {
   };
 
   // Completion score calculation
-  const hasPersonalInfo = !!(scholarProfile.fullName && scholarProfile.designation && scholarProfile.affiliation && scholarProfile.country);
+  const hasPersonalInfo = !!(scholarProfile.fullName && scholarProfile.affiliation && scholarProfile.country);
   const hasAffiliations = experience.length > 0;
   const hasEducation = education.length > 0;
   const hasInterests = scholarProfile.researchAreas.length > 0;
+  const hasResearchIdentity = !!(scholarProfile.orcid || scholarProfile.googleScholar || scholarProfile.scopus);
   const hasPhoto = !!photoDataUrl;
   const hasBio = !!(scholarProfile.shortBio || scholarProfile.longBio);
 
@@ -194,11 +195,12 @@ export function AdminProfile() {
     hasAffiliations,
     hasEducation,
     hasInterests,
+    hasResearchIdentity,
     hasPhoto,
     hasBio
   ].filter(Boolean).length;
 
-  const completenessPercent = Math.round((completedCount / 6) * 100);
+  const completenessPercent = Math.round((completedCount / 7) * 100);
   const completenessState = getProfileCompletenessState(completenessPercent);
 
   // Exporters

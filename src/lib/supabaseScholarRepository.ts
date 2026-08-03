@@ -5,6 +5,7 @@ import {
 } from "@/lib/publicScholarRepository";
 import { SCHOLARIVO_DEFAULT_DESIGN_SETTINGS } from "@/lib/platformDesignSettings";
 import { getSupabaseClient, repositoryMode } from "@/lib/supabaseClient";
+import { displayCountry } from "@/lib/countryDisplay";
 
 const object = (value: unknown): Record<string, any> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
@@ -14,8 +15,12 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
   if (repositoryMode !== "supabase") return null;
   const client = getSupabaseClient();
   if (!client) return null;
-  const { data, error } = await client.rpc("resolve_scholar_bundle", { p_slug: publicSlug });
-  if (error) throw new Error("The scholar profile could not be loaded.");
+  const [bundleResult, canonicalResult] = await Promise.all([
+    client.rpc("resolve_scholar_bundle", { p_slug: publicSlug }),
+    client.rpc("resolve_scholar_canonical_profile", { p_slug: publicSlug }),
+  ]);
+  const { data, error } = bundleResult;
+  if (error || canonicalResult.error) throw new Error("The scholar profile could not be loaded.");
   if (!data) return null;
   const response = object(data);
   const sourceIdentity = object(response.identity);
@@ -46,7 +51,15 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     createdAt: String(sourceIdentity.createdAt || ""),
     updatedAt: String(sourceIdentity.updatedAt || ""),
   }, base);
-  const profile = object(response.profile);
+  const canonical = object(canonicalResult.data);
+  const profile: Record<string, any> = {
+    ...object(response.profile),
+    country: displayCountry(object(response.profile).country),
+    researchAreas: array(canonical.researchAreas).map(String),
+    googleScholar: String(canonical.googleScholar || ""),
+    orcid: String(canonical.orcid || ""),
+    scopus: String(canonical.scopus || ""),
+  };
   const profilePhotoPath = String(profile.profilePhotoUrl || "");
   let profilePhotoUrl: string | undefined;
   if (profilePhotoPath) {
@@ -81,7 +94,7 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     projects: array(content.project).map(item => ({ ...item, scholarId: identity.id })),
     innovations: [],
     teachingCourses: [],
-    experience: [],
+    experience: array(canonical.affiliations),
     awards: [],
     galleryItems: [],
     impactSnapshots: [],
