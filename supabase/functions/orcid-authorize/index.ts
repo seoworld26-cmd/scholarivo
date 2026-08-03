@@ -1,5 +1,6 @@
 import { corsHeaders, json } from "../_shared/http.ts";
 import { randomState, sha256 } from "../_shared/orcid.ts";
+import { createOrcidState } from "../_shared/orcidState.ts";
 import { authenticatedUser, serviceClient } from "../_shared/supabase.ts";
 
 Deno.serve(async request => {
@@ -11,11 +12,11 @@ Deno.serve(async request => {
   const { data: profile } = await admin.from("profiles").select("id,onboarding_status").eq("auth_user_id", user.id).single();
   if (!profile || profile.onboarding_status === "completed") return json({ error: "incomplete_scholar_required" }, 403);
   const state = randomState();
-  const { error } = await admin.schema("private").from("orcid_oauth_states").insert({
-    state_hash: await sha256(state), scholar_id: profile.id, auth_user_id: user.id,
-    expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+  const created = await createOrcidState(admin, {
+    stateHash: await sha256(state), scholarId: profile.id, authUserId: user.id,
+    expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
   });
-  if (error) return json({ error: "state_creation_failed" }, 503);
+  if (!created) return json({ error: "state_creation_failed" }, 503);
   const base = Deno.env.get("ORCID_BASE_URL") || "https://sandbox.orcid.org";
   const authorizationUrl = new URL("/oauth/authorize", base);
   authorizationUrl.searchParams.set("client_id", Deno.env.get("ORCID_CLIENT_ID") || "");

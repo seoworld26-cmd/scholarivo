@@ -2,20 +2,57 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { normalizeOrcidRecord, randomState, sha256 } from "../supabase/functions/_shared/orcid.ts";
+import { consumeOrcidState, createOrcidState } from "../supabase/functions/_shared/orcidState.ts";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const fixture = JSON.parse(await read("./fixtures/orcid-full.json"));
-const [page, repository, migration, authorize, callback, disconnect, docs] = await Promise.all([
+const [page, repository, migration, stateFixMigration, authorize, callback, disconnect, docs] = await Promise.all([
   read("../src/pages/onboarding/ScholarOnboardingPage.tsx"), read("../src/lib/supabaseOnboardingRepository.ts"),
-  read("../supabase/migrations/202608020001_sprint_9b_orcid_onboarding.sql"), read("../supabase/functions/orcid-authorize/index.ts"),
+  read("../supabase/migrations/202608020001_sprint_9b_orcid_onboarding.sql"), read("../supabase/migrations/202608030001_fix_orcid_state_creation.sql"), read("../supabase/functions/orcid-authorize/index.ts"),
   read("../supabase/functions/orcid-callback/index.ts"), read("../supabase/functions/orcid-disconnect/index.ts"), read("../docs/ORCID_SANDBOX_SETUP.md"),
 ]);
 
 test("state is cryptographically random, hashed, expiring, one-time, and owner-associated", async () => {
   const first = randomState(); const second = randomState();
   assert.notEqual(first, second); assert.equal(first.length >= 43, true); assert.notEqual(await sha256(first), first);
-  assert.match(authorize, /crypto|randomState/); assert.match(authorize, /auth_user_id: user\.id/); assert.match(authorize, /10 \* 60_000/);
-  assert.match(callback, /is\("used_at", null\)/); assert.match(callback, /gt\("expires_at", now\)/); assert.match(callback, /eq\("auth_user_id", stateRow\.auth_user_id\)/);
+  assert.match(authorize, /crypto|randomState/); assert.match(authorize, /authUserId: user\.id/); assert.match(authorize, /10 \* 60_000/);
+  assert.match(stateFixMigration, /state\.used_at is null/); assert.match(stateFixMigration, /state\.expires_at > now\(\)/); assert.match(callback, /eq\("auth_user_id", stateRow\.auth_user_id\)/);
+});
+
+test("authorized state creation succeeds through the narrow service-role RPC", async () => {
+  const calls = [];
+  const client = { rpc: async (name, parameters) => { calls.push({ name, parameters }); return { data: null, error: null }; } };
+  const created = await createOrcidState(client, { stateHash: "a".repeat(64), scholarId: "scholar", authUserId: "user", expiresAt: "2026-08-03T01:10:00Z" });
+  assert.equal(created, true); assert.equal(calls.length, 1); assert.equal(calls[0].name, "create_orcid_oauth_state");
+  assert.match(stateFixMigration, /grant execute on function public\.create_orcid_oauth_state[\s\S]*to service_role/);
+  assert.match(stateFixMigration, /revoke all on function public\.create_orcid_oauth_state[\s\S]*from public, anon, authenticated/);
+  assert.doesNotMatch(`${authorize}\n${callback}`, /\.schema\("private"\)/);
+  assert.match(stateFixMigration, /insert into private\.orcid_oauth_states/);
+});
+
+test("database state creation failure is generic to the browser and diagnostic logs are sanitized", async () => {
+  const stateHash = "b".repeat(64); const logs = [];
+  const client = { rpc: async () => ({ data: null, error: { code: "PGRST106", message: "schema rejected", details: `state_hash=${stateHash}`, hint: "Use an exposed RPC" } }) };
+  const created = await createOrcidState(client, { stateHash, scholarId: "scholar", authUserId: "user", expiresAt: "2026-08-03T01:10:00Z" }, (event, fields) => logs.push({ event, fields }));
+  assert.equal(created, false); assert.equal(logs.length, 1); assert.doesNotMatch(JSON.stringify(logs), new RegExp(stateHash));
+  assert.match(authorize, /if \(!created\) return json\(\{ error: "state_creation_failed" \}, 503\)/);
+});
+
+test("unauthorized requests cannot reach privileged state creation", () => {
+  const authCheck = authorize.indexOf("authenticatedUser(request)");
+  const rejection = authorize.indexOf('if (!user) return json({ error: "authentication_required" }, 401)');
+  const adminCreation = authorize.indexOf("serviceClient()");
+  assert.ok(authCheck >= 0 && rejection > authCheck && adminCreation > rejection);
+  assert.doesNotMatch(docs, /deploy orcid-authorize --no-verify-jwt/);
+});
+
+test("expired and replayed state cannot be consumed twice", async () => {
+  const calls = [];
+  const client = { rpc: async (name) => { calls.push(name); return { data: [], error: null }; } };
+  assert.equal(await consumeOrcidState(client, "c".repeat(64)), null);
+  assert.deepEqual(calls, ["consume_orcid_oauth_state"]);
+  assert.match(stateFixMigration, /set used_at = now\(\)[\s\S]*used_at is null[\s\S]*expires_at > now\(\)/);
+  assert.match(migration, /state_hash text not null unique/);
 });
 
 test("full public ORCID record is normalized and limited to two recent works", () => {

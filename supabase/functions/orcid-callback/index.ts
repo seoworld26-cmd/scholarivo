@@ -1,5 +1,6 @@
 import { appRedirect } from "../_shared/http.ts";
 import { normalizeOrcidRecord, sha256 } from "../_shared/orcid.ts";
+import { consumeOrcidState } from "../_shared/orcidState.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 const timedFetch = (url: string, init: RequestInit) => {
@@ -13,10 +14,8 @@ Deno.serve(async request => {
   if (!state) return appRedirect("error");
   const admin = serviceClient();
   const now = new Date().toISOString();
-  const { data: stateRow, error: stateError } = await admin.schema("private").from("orcid_oauth_states")
-    .update({ used_at: now }).eq("state_hash", await sha256(state)).is("used_at", null).gt("expires_at", now)
-    .select("scholar_id,auth_user_id").maybeSingle();
-  if (stateError || !stateRow) return appRedirect("expired");
+  const stateRow = await consumeOrcidState(admin, await sha256(state));
+  if (!stateRow) return appRedirect("expired");
   if (url.searchParams.get("error") === "access_denied") return appRedirect("denied");
   const code = url.searchParams.get("code");
   if (!code) return appRedirect("error");
