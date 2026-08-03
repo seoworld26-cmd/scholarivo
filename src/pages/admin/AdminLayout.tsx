@@ -32,7 +32,7 @@ function SidebarContent({ collapsed, onItemClick }: { collapsed?: boolean; onIte
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className={cn("flex items-center gap-3 px-4 py-5 border-b border-sidebar-border", collapsed && "px-3 justify-center")}>
-        <ScholarivoLogo size="sm" showText={!collapsed} showByline={!collapsed} variant="sidebar" />
+        <ScholarivoLogo size="sm" showText={!collapsed} showByline={false} variant="sidebar" />
       </div>
 
       {/* Nav */}

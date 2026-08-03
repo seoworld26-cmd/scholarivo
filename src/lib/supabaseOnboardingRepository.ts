@@ -67,6 +67,7 @@ export interface OrcidSyncResult {
   worksMatched: number;
   worksUpdated: number;
   worksRequiringReview: number;
+  failedItems?: number;
   lastSuccessfulSyncAt: string;
   publications: Record<string, unknown>[];
 }

@@ -61,11 +61,12 @@ test("research areas are deduplicated into canonical Profile & Bio settings", ()
   assert.doesNotMatch(migration, /update public\.scholar_network_settings/);
 });
 
-test("profile completeness uses canonical affiliation, interests, and identity links", () => {
-  assert.match(profilePage, /hasPersonalInfo = !!\(scholarProfile\.fullName && scholarProfile\.affiliation && scholarProfile\.country\)/);
-  assert.match(profilePage, /hasAffiliations = experience\.length > 0/);
-  assert.match(profilePage, /hasResearchIdentity = !!\(scholarProfile\.orcid \|\| scholarProfile\.googleScholar \|\| scholarProfile\.scopus\)/);
-  assert.match(profilePage, /completedCount \/ 7/);
+test("profile completeness delegates canonical affiliation, interests, and identity links to one calculator", () => {
+  assert.match(profilePage, /calculateProfileCompleteness\(\{/);
+  assert.match(profilePage, /affiliationCount: experience\.length/);
+  assert.match(profilePage, /researchInterests: scholarProfile\.researchAreas/);
+  assert.match(profilePage, /orcid: scholarProfile\.orcid/);
+  assert.doesNotMatch(profilePage, /onboarding_(?:affiliation|country|research_areas)/);
 });
 
 test("admin and public profiles load the same canonical identities, interests, and affiliations", () => {

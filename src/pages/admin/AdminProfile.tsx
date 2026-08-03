@@ -9,6 +9,7 @@ import { useAuthentication } from "@/context/CurrentUserContext";
 import { getCanonicalScholarPath } from "@/lib/publicRoutes";
 import { useProfileMedia } from "@/hooks/useProfileMedia";
 import { getProfileCompletenessState, getScholarInitials } from "@/lib/scholarIdentity";
+import { calculateProfileCompleteness } from "@/lib/profileCompleteness";
 import { saveAuthoritativeScholarProfile } from "@/lib/supabaseScholarSettingsRepository";
 import { CvUploadPanel } from "@/components/CvUploadPanel";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import "./adminProfile.css";
 
 // Supported link platforms for Contact & Links
 const LINK_PLATFORMS = [
@@ -181,26 +183,29 @@ export function AdminProfile() {
     return "Affiliation not added yet.";
   };
 
-  // Completion score calculation
-  const hasPersonalInfo = !!(scholarProfile.fullName && scholarProfile.affiliation && scholarProfile.country);
-  const hasAffiliations = experience.length > 0;
-  const hasEducation = education.length > 0;
-  const hasInterests = scholarProfile.researchAreas.length > 0;
-  const hasResearchIdentity = !!(scholarProfile.orcid || scholarProfile.googleScholar || scholarProfile.scopus);
-  const hasPhoto = !!photoDataUrl;
-  const hasBio = !!(scholarProfile.shortBio || scholarProfile.longBio);
-
-  const completedCount = [
-    hasPersonalInfo,
-    hasAffiliations,
-    hasEducation,
-    hasInterests,
-    hasResearchIdentity,
-    hasPhoto,
-    hasBio
-  ].filter(Boolean).length;
-
-  const completenessPercent = Math.round((completedCount / 7) * 100);
+  // Six equally weighted tasks derived from canonical profile records only.
+  const completeness = calculateProfileCompleteness({
+    fullName: scholarProfile.fullName || scholarProfile.name,
+    affiliation: scholarProfile.affiliation,
+    country: scholarProfile.country,
+    affiliationCount: experience.length,
+    researchInterests: scholarProfile.researchAreas,
+    orcid: scholarProfile.orcid,
+    googleScholar: scholarProfile.googleScholar,
+    scopus: scholarProfile.scopus,
+    hasPortrait: Boolean(photoDataUrl),
+    shortBio: scholarProfile.shortBio,
+    longBio: scholarProfile.longBio,
+  });
+  const taskComplete = (key: (typeof completeness.tasks)[number]["key"]) =>
+    completeness.tasks.find(task => task.key === key)?.complete ?? false;
+  const { completedCount, totalCount, percent: completenessPercent } = completeness;
+  const hasPersonalInfo = taskComplete("personalInformation");
+  const hasAffiliations = taskComplete("affiliations");
+  const hasInterests = taskComplete("researchInterests");
+  const hasResearchIdentity = taskComplete("researchIdentity");
+  const hasPhoto = taskComplete("portrait");
+  const hasBio = taskComplete("biography");
   const completenessState = getProfileCompletenessState(completenessPercent);
 
   // Exporters
@@ -600,12 +605,12 @@ export function AdminProfile() {
   const popupLocation = selectedHeaderAff ? selectedHeaderAff.location : (scholarProfile.country || "N/A");
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 select-none">
+    <div className="scholarivo-profile-page px-4 py-5 sm:p-6 max-w-7xl mx-auto space-y-6">
       
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">Profile & Bio</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Profile & Bio</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Redesign your professional academic footprint</p>
         </div>
       </div>
@@ -724,7 +729,7 @@ export function AdminProfile() {
               </p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="profile-action-row flex gap-2">
               <Input 
                 placeholder="e.g. Emily Carter" 
                 value={variantInput} 
@@ -795,7 +800,7 @@ export function AdminProfile() {
 
           {/* Affiliations Section */}
           <div className="glass-card rounded-xl p-6 border border-border bg-white shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b pb-2">
+            <div className="profile-inline-entry flex items-center justify-between gap-3 border-b pb-2">
               <h3 className="font-bold text-slate-800 text-base">Professional Affiliations</h3>
               <Button 
                 size="sm" 
@@ -896,7 +901,7 @@ export function AdminProfile() {
 
           {/* Education Section */}
           <div className="glass-card rounded-xl p-6 border border-border bg-white shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b pb-2">
+            <div className="profile-inline-entry flex items-center justify-between gap-3 border-b pb-2">
               <h3 className="font-bold text-slate-800 text-base">Education history</h3>
               <Button 
                 size="sm" 
@@ -939,7 +944,7 @@ export function AdminProfile() {
 
           {/* Research Interests Section */}
           <div className="glass-card rounded-xl p-6 border border-border bg-white shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b pb-2">
+            <div className="profile-inline-entry flex items-center justify-between gap-3 border-b pb-2">
               <h3 className="font-bold text-slate-800 text-base">Research Interests</h3>
               <Button 
                 size="sm" 
@@ -1003,7 +1008,7 @@ export function AdminProfile() {
               </div>
               <div>
                 <p className={`text-xs font-semibold uppercase tracking-wider ${completenessState.textClass}`}>{completenessState.label}</p>
-                <p className="text-sm font-bold text-slate-700 mt-0.5">{completedCount} of 6 tasks complete</p>
+                <p className="text-sm font-bold text-slate-700 mt-0.5">{completedCount} of {totalCount} equally weighted tasks complete</p>
               </div>
             </div>
 
@@ -1020,20 +1025,20 @@ export function AdminProfile() {
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-2">
+                  <Check className={`h-4 w-4 shrink-0 ${hasResearchIdentity ? 'text-green-500' : 'text-slate-300'}`} />
+                  Research Identity
+                </span>
+                {!hasResearchIdentity && (
+                  <button onClick={() => openAddLink("orcid")} className="text-[#2563eb] hover:underline font-bold">Add</button>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-2">
                   <Check className={`h-4 w-4 shrink-0 ${hasAffiliations ? 'text-green-500' : 'text-slate-300'}`} />
                   Affiliations Timeline
                 </span>
                 {!hasAffiliations && (
                   <button onClick={openAddAff} className="text-[#2563eb] hover:underline font-bold">Add</button>
-                )}
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2">
-                  <Check className={`h-4 w-4 shrink-0 ${hasEducation ? 'text-green-500' : 'text-slate-300'}`} />
-                  Education Profile
-                </span>
-                {!hasEducation && (
-                  <button onClick={openAddEdu} className="text-[#2563eb] hover:underline font-bold">Add</button>
                 )}
               </div>
               <div className="flex items-center justify-between text-xs">
@@ -1074,11 +1079,11 @@ export function AdminProfile() {
               {LINK_PLATFORMS.map((platform) => {
                 const val = (scholarProfile as any)[platform.key];
                 return (
-                  <div key={platform.key} className="flex justify-between items-center gap-2 border-b border-slate-50 pb-2 last:border-0 last:pb-0">
+                  <div key={platform.key} className="profile-inline-entry flex justify-between items-center gap-2 border-b border-slate-50 pb-2 last:border-0 last:pb-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{platform.label}</p>
                       {val ? (
-                        <p className="text-xs font-semibold text-slate-700 truncate mt-0.5">{val}</p>
+                        <p className="profile-external-value text-xs font-semibold text-slate-700 mt-0.5">{val}</p>
                       ) : (
                         <p className="text-xs text-muted-foreground italic mt-0.5">Not added</p>
                       )}
@@ -1151,7 +1156,7 @@ export function AdminProfile() {
             </div>
             
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="profile-modal-grid grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Title Prefix</Label>
                   <Input 
@@ -1169,7 +1174,7 @@ export function AdminProfile() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="profile-modal-grid grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Designation</Label>
                   <Input 
@@ -1186,7 +1191,7 @@ export function AdminProfile() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="profile-modal-grid grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Country/Location</Label>
                   <Input 
@@ -1266,7 +1271,7 @@ export function AdminProfile() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="profile-modal-grid grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Role / Title *</Label>
                   <Input 
@@ -1285,7 +1290,7 @@ export function AdminProfile() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="profile-modal-grid grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Location</Label>
                   <Input 
@@ -1392,7 +1397,7 @@ export function AdminProfile() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="profile-modal-grid grid grid-cols-3 gap-3">
                 <div className="space-y-1.5 col-span-1">
                   <Label className="text-xs font-bold text-slate-500 uppercase">Start Year</Label>
                   <Input 

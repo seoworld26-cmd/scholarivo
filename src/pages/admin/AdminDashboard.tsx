@@ -22,6 +22,8 @@ import { usePublicationQuality } from "@/components/journal-quality/usePublicati
 import { derivePublicationQuality } from "@/lib/researchMetricsSelectors";
 import { getCanonicalScholarPath } from "@/lib/publicRoutes";
 import { useAuthentication } from "@/context/CurrentUserContext";
+import { useProfileMedia } from "@/hooks/useProfileMedia";
+import { calculateProfileCompleteness } from "@/lib/profileCompleteness";
 
 const finiteCount = (value: unknown): number => {
   const number = Number(value);
@@ -29,10 +31,24 @@ const finiteCount = (value: unknown): number => {
 };
 
 export function AdminDashboard() {
-  const { scholarProfile, researchMetrics, collaborationRequests, publications, projects, publicIdentity } = useScholarData();
+  const { scholarProfile, experience, researchMetrics, collaborationRequests, publications, projects, publicIdentity } = useScholarData();
   const authentication = useAuthentication();
+  const { photoDataUrl } = useProfileMedia();
   const qualityResolutions = usePublicationQuality(publications);
   const publicationQuality = derivePublicationQuality(publications, qualityResolutions);
+  const profileCompleteness = calculateProfileCompleteness({
+    fullName: scholarProfile.fullName || scholarProfile.name,
+    affiliation: scholarProfile.affiliation,
+    country: scholarProfile.country,
+    affiliationCount: experience.length,
+    researchInterests: scholarProfile.researchAreas,
+    orcid: scholarProfile.orcid,
+    googleScholar: scholarProfile.googleScholar,
+    scopus: scholarProfile.scopus,
+    hasPortrait: Boolean(photoDataUrl),
+    shortBio: scholarProfile.shortBio,
+    longBio: scholarProfile.longBio,
+  });
 
   const quickStats = [
     { label: "Total Publications", value: finiteCount(researchMetrics.totalPublications), icon: <BookOpen className="h-4 w-4" /> },
@@ -100,6 +116,21 @@ export function AdminDashboard() {
       </div>
 
       {pendingCvRecords > 0 && <Link to="/admin/experience" className="block rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800"><strong>{pendingCvRecords} CV-extracted experience record(s)</strong> await review.</Link>}
+
+      <Link
+        to="/admin/profile"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        aria-label={`Profile completeness ${profileCompleteness.percent} percent`}
+      >
+        <div>
+          <p className="text-sm font-semibold">Profile readiness</p>
+          <p className="text-xs text-muted-foreground">Canonical profile details update this score immediately.</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xl font-black text-primary">{profileCompleteness.percent}%</p>
+          <p className="text-xs text-muted-foreground">{profileCompleteness.completedCount} of {profileCompleteness.totalCount} equally weighted tasks</p>
+        </div>
+      </Link>
 
       {/* Stats Grid */}
       <div>

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { normalizeOrcidWorks } from "../supabase/functions/_shared/orcid.ts";
-import { enrichPublicationFromOrcid, planOrcidPublicationSync, publicationNeedsOrcidUpdate, publicationPayloadFromOrcid } from "../supabase/functions/_shared/orcidPublications.ts";
+import { enrichPublicationFromOrcid, findOrcidMetadataConflicts, planOrcidPublicationSync, publicationMetadataSource, publicationNeedsOrcidUpdate, publicationPayloadFromOrcid, PUBLICATION_METADATA_SOURCE_PRIORITY } from "../supabase/functions/_shared/orcidPublications.ts";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
 const [syncFunction, syncService, migration, onboarding, admin] = await Promise.all([
@@ -38,10 +38,26 @@ test("manual metadata and ScholarSync citations survive enrichment and repeat sy
   const manual = { id: "manual", title: "Researcher corrected title", journal: "Corrected Journal", doi: "10.1000/test", googleScholarCitations: 42, scopusCitations: 12, citations: 42, citationSnapshots: [{ source: "Google Scholar", citationCount: 42 }], orcidSources: [] };
   const enriched = enrichPublicationFromOrcid(manual, incoming, "orcid", "1", now);
   assert.equal(enriched.title, "Researcher corrected title"); assert.equal(enriched.journal, "Corrected Journal"); assert.equal(enriched.googleScholarCitations, 42); assert.equal(enriched.scopusCitations, 12);
+  assert.equal(enriched.enrichmentStatus, "metadata_conflict"); assert.ok(enriched.enrichmentConflicts.includes("title"));
   assert.equal(enriched.orcidSources.length, 1); assert.equal(publicationNeedsOrcidUpdate(enriched, incoming, "orcid", "1"), false);
   assert.equal(incoming.googleScholarCitations, undefined); assert.equal(incoming.citations, undefined);
   const repeated = enrichPublicationFromOrcid(enriched, incoming, "orcid", "1", "2026-08-04T00:00:00Z");
   assert.equal(repeated.orcidSources.length, 1); assert.equal(repeated.externalIdentifiers.length, 1); assert.equal(repeated.contributors.length, 1);
+});
+
+test("ORCID conflict auditing retains the canonical source priority without changing citations", () => {
+  assert.deepEqual(PUBLICATION_METADATA_SOURCE_PRIORITY, ["manually_approved", "doi_verified_canonical", "structured_scopus", "trusted_doi", "orcid", "google_scholar"]);
+  const current = { title: "Approved title", journal: "Verified journal", doi: "10.1000/test", googleScholarCitations: 9, scopusCitations: 4 };
+  const incoming = publicationPayloadFromOrcid("orcid", work({ title: "Different ORCID title", source: "Different ORCID journal" }), "2026-08-03T00:00:00Z");
+  assert.deepEqual(findOrcidMetadataConflicts(current, incoming).filter(field => ["title", "journal"].includes(field)), ["title", "journal"]);
+  const enriched = enrichPublicationFromOrcid(current, incoming, "orcid", "1", "2026-08-03T00:00:00Z");
+  assert.equal(enriched.title, "Approved title"); assert.equal(enriched.journal, "Verified journal");
+  assert.equal(enriched.googleScholarCitations, 9); assert.equal(enriched.scopusCitations, 4);
+  assert.equal(publicationMetadataSource({ sourceImportedFrom: "Scopus CSV" }), "structured_scopus");
+  const googleScholar = { title: "Google Scholar title", sourceImportedFrom: "Google Scholar CSV", googleScholarCitations: 15, scopusCitations: 3 };
+  const preferredOrcid = enrichPublicationFromOrcid(googleScholar, incoming, "orcid", "1", "2026-08-03T00:00:00Z");
+  assert.equal(preferredOrcid.title, incoming.title); assert.equal(preferredOrcid.googleScholarCitations, 15); assert.equal(preferredOrcid.scopusCitations, 3);
+  assert.equal(publicationNeedsOrcidUpdate(preferredOrcid, incoming, "orcid", "1"), false);
 });
 
 test("new works are discovered later, empty ORCID records are safe, and removals are retained", () => {

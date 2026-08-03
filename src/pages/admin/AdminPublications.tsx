@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
@@ -18,7 +20,7 @@ import { publications as initialPubs } from "@/data/mockData";
 import {
   Plus, Edit, Eye, Download, Star, EyeOff,
   Trash2, Upload, Save, FileText, X, RefreshCw, Link2, FileSearch, AlertCircle, Megaphone,
-  Quote, Copy
+  Quote, Copy, MoreHorizontal
 } from "lucide-react";
 import { PublicationShareCardModal } from "@/components/PublicationShareCardModal";
 import { useToast } from "@/hooks/use-toast";
@@ -43,6 +45,8 @@ import { usePublicationQuality } from "@/components/journal-quality/usePublicati
 import { resolvePublicationQualityBadges } from "@/lib/journalQualityResolver";
 import { useAuthentication } from "@/context/CurrentUserContext";
 import { syncOrcidPublications, type OrcidSyncResult } from "@/lib/supabaseOnboardingRepository";
+import { OrcidSyncStatusPopover } from "@/components/publications/OrcidSyncStatusPopover";
+import { derivePublicationEnrichmentStatus } from "@/lib/publicationEnrichmentStatus";
 
 const getRelativeTimeString = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -704,6 +708,8 @@ export function AdminPublications() {
   const authentication = useAuthentication();
   const [orcidSyncing, setOrcidSyncing] = useState(false);
   const [orcidSyncResult, setOrcidSyncResult] = useState<OrcidSyncResult | null>(null);
+  const [orcidAttention, setOrcidAttention] = useState<string | null>(null);
+  const [orcidAttentionDismissed, setOrcidAttentionDismissed] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [editPub, setEditPub] = useState<Partial<Publication> & { id?: number; publisher?: string; url?: string; type?: string } | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -720,9 +726,19 @@ export function AdminPublications() {
       const result = await syncOrcidPublications();
       setOrcidSyncResult(result);
       setPubs(result.publications);
-      sonnerToast.success(`ORCID sync complete: ${result.worksAdded} added, ${result.worksMatched} matched.`);
+      setOrcidAttention(result.worksRequiringReview > 0
+        ? `${result.worksRequiringReview} ORCID publication${result.worksRequiringReview === 1 ? " requires" : "s require"} researcher review.`
+        : (result.failedItems || 0) > 0
+          ? `${result.failedItems} ORCID item${result.failedItems === 1 ? " failed" : "s failed"} while the remaining records were synchronized.`
+          : null);
+      setOrcidAttentionDismissed(false);
+      sonnerToast.success(`ORCID sync complete: ${result.worksAdded} added, ${result.worksMatched} matched.`, { duration: 5000 });
+      void authentication.refreshIdentity();
     } catch (error) {
-      sonnerToast.error(error instanceof Error ? error.message : "ORCID synchronization failed.");
+      const message = error instanceof Error ? error.message : "ORCID synchronization failed.";
+      setOrcidAttention(message);
+      setOrcidAttentionDismissed(false);
+      sonnerToast.error(message);
     } finally { setOrcidSyncing(false); }
   };
 
@@ -1110,17 +1126,17 @@ export function AdminPublications() {
 
 
   return (
-    <div className="p-6 max-w-7xl space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
+    <div className="min-w-0 max-w-7xl space-y-6 overflow-x-clip px-4 py-5 sm:p-6">
+      <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold">Publications</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{pubs.length} publications</p>
         </div>
-        <div className="flex gap-2 items-center">
-          <div className="flex items-center gap-1.5 mr-2">
+        <div className="flex min-w-0 w-full flex-col gap-3 xl:w-auto xl:items-end">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">Sort by</span>
             <Select value={sortBy} onValueChange={setSortBy}>
-              <SelectTrigger className="w-[185px] h-9 text-xs bg-white">
+              <SelectTrigger className="h-9 min-w-0 flex-1 bg-background text-xs sm:w-[185px] sm:flex-none">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1135,15 +1151,26 @@ export function AdminPublications() {
             </Select>
           </div>
 
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end xl:w-auto">
+
+          <Button onClick={openNew} className="order-1 min-w-0 gap-2 sm:shrink-0">
+            <Plus className="h-4 w-4" />
+            Add Publication
+          </Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)} className="order-2 min-w-0 gap-2 border-slate-200 sm:shrink-0">
+            <Upload className="h-4 w-4 text-[#2563eb]" />
+            Import Records
+          </Button>
+
           <TooltipProvider>
             <Tooltip delayDuration={200}>
               <TooltipTrigger asChild>
-                <Link to="/admin/metrics?tab=citation-sync">
-                  <Button variant="outline" className="gap-2 border-slate-200">
+                <Button asChild variant="outline" className="order-3 min-w-0 gap-2 border-slate-200 sm:shrink-0">
+                  <Link to="/admin/metrics?tab=citation-sync">
                     <RefreshCw className="h-4 w-4 text-[#2563eb]" />
                     Citation Sync
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </TooltipTrigger>
               <TooltipContent className="p-3 max-w-[280px]">
                 {(() => {
@@ -1214,35 +1241,50 @@ export function AdminPublications() {
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <Button variant="outline" onClick={runOwnershipAudit} className="gap-2 border-slate-200">
-            <FileSearch className="h-4 w-4 text-slate-500" />
-            Audit Ownership
-          </Button>
-          <Button variant="outline" onClick={() => setImportOpen(true)} className="gap-2 border-slate-200">
-            <Upload className="h-4 w-4 text-[#2563eb]" />
-            Import Records
-          </Button>
-          {authentication.scholar?.orcidId && <Button variant="outline" disabled={orcidSyncing} onClick={() => void runOrcidSync()} className="gap-2 border-slate-200">
-            <RefreshCw className={`h-4 w-4 text-emerald-700 ${orcidSyncing ? "animate-spin" : ""}`} />
-            {orcidSyncing ? "Syncing ORCID…" : "Sync ORCID"}
-          </Button>}
-          <Button asChild variant="outline" className="gap-2 border-slate-200">
-            <Link to="/admin/publications/wos-verification-request">Request WoS verification</Link>
-          </Button>
-          <Button onClick={openNew} className="gap-2">
-            <Plus className="h-4 w-4" />
-            Add Publication
-          </Button>
+          {authentication.scholar?.orcidId && <div className="order-4 flex min-w-0 sm:shrink-0">
+            <Button variant="outline" disabled={orcidSyncing} onClick={() => void runOrcidSync()} className="min-w-0 flex-1 gap-2 rounded-r-none border-slate-200 sm:flex-none">
+              <RefreshCw className={`h-4 w-4 text-emerald-700 ${orcidSyncing ? "animate-spin" : ""}`} />
+              {orcidSyncing ? "Syncing ORCID…" : "Sync ORCID"}
+            </Button>
+            <OrcidSyncStatusPopover
+              lastSuccessfulSyncAt={orcidSyncResult?.lastSuccessfulSyncAt || authentication.scholar.orcidLastSuccessAt || authentication.scholar.orcidLastSyncAt}
+              result={orcidSyncResult || authentication.scholar.orcidLastSyncResult}
+              automaticSyncEnabled={authentication.scholar.orcidAutoSyncEnabled}
+              nextSyncAt={authentication.scholar.orcidNextSyncAt}
+            />
+          </div>}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="order-5 min-w-0 gap-2 border-slate-200 sm:shrink-0" aria-label="More publication actions">
+                <MoreHorizontal className="h-4 w-4" /> More
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel>More publication actions</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={runOwnershipAudit}>
+                <FileSearch className="mr-2 h-4 w-4" /> Audit Ownership
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to="/admin/publications/wos-verification-request">Request WoS verification</Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          </div>
         </div>
       </div>
 
-      {(orcidSyncResult || authentication.scholar?.orcidLastSyncAt) && <section aria-live="polite" className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-950">
-        <p className="font-semibold">Last successful ORCID synchronization: {new Date(orcidSyncResult?.lastSuccessfulSyncAt || authentication.scholar?.orcidLastSyncAt || "").toLocaleString()}.</p>
-        {(orcidSyncResult || authentication.scholar?.orcidLastSyncResult) && (() => {
-          const result = orcidSyncResult || authentication.scholar?.orcidLastSyncResult;
-          return <p className="mt-1">{result?.worksFound} found · {result?.worksAdded} added · {result?.worksMatched} matched · {result?.worksUpdated} updated · {result?.worksRequiringReview} requiring review</p>;
-        })()}
-      </section>}
+      {!orcidAttentionDismissed && (orcidAttention || authentication.scholar?.orcidSyncError || ["failed", "partial", "reconnect_required"].includes(authentication.scholar?.orcidLastSyncStatus || "") || (authentication.scholar?.orcidLastSyncResult?.worksRequiringReview || 0) > 0) && <Alert className="border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-100">
+        <AlertCircle />
+        <AlertTitle>ORCID synchronization needs attention</AlertTitle>
+        <AlertDescription className="text-amber-900 dark:text-amber-200">
+          {orcidAttention || authentication.scholar?.orcidSyncError || (authentication.scholar?.orcidLastSyncStatus === "reconnect_required"
+            ? "Reconnect ORCID before synchronizing publications again."
+            : (authentication.scholar?.orcidLastSyncResult?.worksRequiringReview || 0) > 0
+              ? `${authentication.scholar?.orcidLastSyncResult?.worksRequiringReview} publication record(s) require researcher review.`
+              : "The last ORCID synchronization did not complete successfully.")}
+        </AlertDescription>
+        <button type="button" onClick={() => setOrcidAttentionDismissed(true)} className="absolute right-2 top-2 rounded p-1 text-current hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label="Dismiss ORCID synchronization alert"><X className="h-4 w-4" /></button>
+      </Alert>}
 
       <div className="space-y-3">
         {getSortedPubs().map((pub) => (
@@ -1290,6 +1332,19 @@ export function AdminPublications() {
                     idxBadges.push(<AbdcVerifiedBadge key="verified-abdc" rank={abdcRanks.get(pub.id)} />);
                     const absGrade = qualityResolutions.get(pub.id)?.absGrade;
                     if (absGrade) idxBadges.push(<Badge key="verified-abs" variant="outline" className="text-xs border-cyan-200 bg-cyan-50 text-cyan-700">ABS {absGrade}</Badge>);
+
+                    const enrichment = derivePublicationEnrichmentStatus(pub, quality);
+                    if (enrichment) idxBadges.push(
+                      <Badge
+                        key="orcid-enrichment"
+                        variant="outline"
+                        className={`cursor-help text-[10px] font-semibold ${enrichment.className}`}
+                        title={enrichment.description}
+                        data-enrichment-status={enrichment.state}
+                      >
+                        {enrichment.label}
+                      </Badge>
+                    );
 
                     if (!quality.scopus && !legacyWosClaim && pub.indexing && pub.indexing.trim() !== "") {
                       idxBadges.push(<Badge key="idx-fallback" variant="secondary" className="text-xs">{pub.indexing}</Badge>);

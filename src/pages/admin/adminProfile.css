@@ -1,0 +1,120 @@
+.scholarivo-profile-page {
+  --profile-surface: var(--card);
+  --profile-surface-muted: var(--muted);
+  --profile-text: var(--foreground);
+  --profile-text-muted: var(--muted-foreground);
+  --profile-border: var(--border);
+  --profile-focus: var(--ring);
+  color: var(--profile-text);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.dark .scholarivo-profile-page .glass-card,
+.dark .scholarivo-profile-page .bg-white {
+  background-color: var(--profile-surface) !important;
+  border-color: var(--profile-border) !important;
+  color: var(--profile-text);
+}
+
+.dark .scholarivo-profile-page .bg-slate-50,
+.dark .scholarivo-profile-page .bg-slate-50\/50,
+.dark .scholarivo-profile-page .bg-slate-100 {
+  background-color: var(--profile-surface-muted) !important;
+}
+
+.dark .scholarivo-profile-page .text-slate-800,
+.dark .scholarivo-profile-page .text-slate-700,
+.dark .scholarivo-profile-page .text-\[\#0f172a\],
+.dark .scholarivo-profile-page .text-\[\#06224a\] {
+  color: var(--profile-text) !important;
+}
+
+.dark .scholarivo-profile-page .text-slate-600,
+.dark .scholarivo-profile-page .text-slate-500,
+.dark .scholarivo-profile-page .text-slate-400 {
+  color: var(--profile-text-muted) !important;
+}
+
+.dark .scholarivo-profile-page .border-slate-50,
+.dark .scholarivo-profile-page .border-slate-100,
+.dark .scholarivo-profile-page .border-slate-200,
+.dark .scholarivo-profile-page .border-slate-200\/60,
+.dark .scholarivo-profile-page .border-slate-200\/80,
+.dark .scholarivo-profile-page .border-slate-300 {
+  border-color: var(--profile-border) !important;
+}
+
+.dark .scholarivo-profile-page .hover\:bg-slate-50:hover,
+.dark .scholarivo-profile-page .hover\:bg-slate-100:hover,
+.dark .scholarivo-profile-page .hover\:bg-slate-100\/80:hover {
+  background-color: var(--accent) !important;
+}
+
+.dark .scholarivo-profile-page input,
+.dark .scholarivo-profile-page textarea,
+.dark .scholarivo-profile-page select {
+  background-color: var(--profile-surface-muted);
+  border-color: var(--profile-border);
+  color: var(--profile-text);
+}
+
+.dark .scholarivo-profile-page input::placeholder,
+.dark .scholarivo-profile-page textarea::placeholder {
+  color: var(--profile-text-muted);
+  opacity: 1;
+}
+
+.scholarivo-profile-page :is(a, button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--profile-focus) !important;
+  outline-offset: 2px;
+}
+
+.dark .scholarivo-profile-page :is(button, input, textarea, select):disabled,
+.dark .scholarivo-profile-page [aria-disabled="true"] {
+  background-color: var(--profile-surface-muted) !important;
+  color: var(--profile-text-muted) !important;
+  border-color: var(--profile-border) !important;
+  opacity: 0.7;
+}
+
+.scholarivo-profile-page .profile-external-value {
+  overflow-wrap: anywhere;
+}
+
+.scholarivo-profile-page > *,
+.scholarivo-profile-page .min-w-0 {
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .scholarivo-profile-page .profile-inline-entry {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .scholarivo-profile-page .profile-inline-entry > :first-child {
+    min-width: 0;
+    flex: 1 1 12rem;
+  }
+
+  .scholarivo-profile-page .profile-modal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 430px) {
+  .scholarivo-profile-page .glass-card {
+    padding: 1rem;
+  }
+
+  .scholarivo-profile-page .profile-action-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .scholarivo-profile-page .profile-action-row > * {
+    width: 100%;
+  }
+}

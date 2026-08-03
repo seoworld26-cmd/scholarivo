@@ -23,13 +23,18 @@ export interface CurrentScholar {
   orcidId: string;
   orcidConnectedAt: string | null;
   orcidLastSyncAt: string | null;
+  orcidLastSuccessAt: string | null;
   orcidLastSyncStatus: string;
+  orcidSyncError: string;
+  orcidNextSyncAt: string | null;
+  orcidAutoSyncEnabled: boolean;
   orcidLastSyncResult: {
     worksFound: number;
     worksAdded: number;
     worksMatched: number;
     worksUpdated: number;
     worksRequiringReview: number;
+    failedItems?: number;
   } | null;
   publicEnabled: boolean;
   isTestAccount: boolean;
@@ -101,6 +106,7 @@ const safeOrcidSyncResult = (value: unknown): CurrentScholar["orcidLastSyncResul
     worksMatched: Number(result.worksMatched) || 0,
     worksUpdated: Number(result.worksUpdated) || 0,
     worksRequiringReview: Number(result.worksRequiringReview) || 0,
+    failedItems: Number(result.failedItems ?? result.worksFailed) || 0,
   };
 };
 
@@ -124,7 +130,7 @@ async function loadSupabaseIdentity(session: Session): Promise<{
   if (!client) return { user: anonymousUser, scholar: null };
   const { data, error } = await client
     .from("profiles")
-    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,onboarding_step,onboarding_started_at,onboarding_completed_at,google_scholar_profile_url,google_scholar_user_id,orcid_id,orcid_connected_at,orcid_last_sync_at,orcid_last_sync_status,orcid_last_sync_result,is_test_account,scholar_public_identity(public_slug,public_enabled)")
+    .select("id,auth_user_id,display_name,account_role,status,onboarding_status,onboarding_step,onboarding_started_at,onboarding_completed_at,google_scholar_profile_url,google_scholar_user_id,orcid_id,orcid_connected_at,orcid_last_sync_at,orcid_last_success_at,orcid_last_sync_status,orcid_sync_error,orcid_next_sync_at,orcid_auto_sync_enabled,orcid_last_sync_result,is_test_account,scholar_public_identity(public_slug,public_enabled)")
     .eq("auth_user_id", session.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -153,7 +159,11 @@ async function loadSupabaseIdentity(session: Session): Promise<{
     orcidId: String(data.orcid_id || ""),
     orcidConnectedAt: data.orcid_connected_at ? String(data.orcid_connected_at) : null,
     orcidLastSyncAt: data.orcid_last_sync_at ? String(data.orcid_last_sync_at) : null,
+    orcidLastSuccessAt: data.orcid_last_success_at ? String(data.orcid_last_success_at) : null,
     orcidLastSyncStatus: String(data.orcid_last_sync_status || ""),
+    orcidSyncError: data.orcid_sync_error ? "Synchronization needs attention." : "",
+    orcidNextSyncAt: data.orcid_next_sync_at ? String(data.orcid_next_sync_at) : null,
+    orcidAutoSyncEnabled: data.orcid_auto_sync_enabled === true,
     orcidLastSyncResult: safeOrcidSyncResult(data.orcid_last_sync_result),
     publicEnabled: identity?.public_enabled === true,
     isTestAccount: data.is_test_account === true,
