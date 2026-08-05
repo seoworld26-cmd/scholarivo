@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { useAuthentication } from "@/context/CurrentUserContext";
 import { ScholarivoAuthNotice, ScholarivoAuthShell } from "@/components/auth/ScholarivoAuthShell";
 import { isSecurePassword, isValidEmail, MINIMUM_PASSWORD_LENGTH } from "@/lib/authentication";
 import { requiresScholarOnboarding } from "@/lib/onboarding";
+import { acceptOwnInvitation, getOwnInvitationAcceptance, type InvitationAcceptanceStatus } from "@/lib/supabaseInvitationRepository";
 
 function AuthShell({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return <ScholarivoAuthShell title={title} description={description} footer={<div className="text-center"><Link to="/auth/signin" className="text-sm font-semibold text-primary hover:underline">Back to sign in</Link></div>}>{children}</ScholarivoAuthShell>;
@@ -140,6 +141,99 @@ export function UpdatePassword() {
   };
   if (isLoading) return <AuthShell title="Checking your reset link" description="Scholarivo is securely restoring the password-recovery session."><p role="status" className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
   return <AuthShell title="Choose a new password" description={isAuthenticated ? "Enter and confirm a new password for your Scholarivo account." : "Open the valid reset link from your email before setting a new password."}><form onSubmit={submit} className="space-y-5" noValidate><div className="space-y-2.5"><Label htmlFor="scholarivo-new-password">New password</Label><Input id="scholarivo-new-password" className="h-11" type="password" autoComplete="new-password" minLength={MINIMUM_PASSWORD_LENGTH} value={password} onChange={event => { setPassword(event.target.value); setFieldErrors(current => ({ ...current, password: undefined })); }} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? "scholarivo-new-password-error" : "scholarivo-new-password-hint"} required disabled={!isAuthenticated}/><p id="scholarivo-new-password-hint" className="text-xs leading-5 text-slate-500">Use at least {MINIMUM_PASSWORD_LENGTH} characters.</p>{fieldErrors.password && <p id="scholarivo-new-password-error" role="alert" className="text-xs font-medium text-rose-700">{fieldErrors.password}</p>}</div><div className="space-y-2.5"><Label htmlFor="scholarivo-confirm-password">Confirm new password</Label><Input id="scholarivo-confirm-password" className="h-11" type="password" autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setFieldErrors(current => ({ ...current, confirmation: undefined })); }} aria-invalid={Boolean(fieldErrors.confirmation)} aria-describedby={fieldErrors.confirmation ? "scholarivo-confirm-password-error" : undefined} required disabled={!isAuthenticated}/>{fieldErrors.confirmation && <p id="scholarivo-confirm-password-error" role="alert" className="text-xs font-medium text-rose-700">{fieldErrors.confirmation}</p>}</div>{!isAuthenticated && <ScholarivoAuthNotice tone="error">This password-reset link is invalid or has expired. Request a new link and try again.</ScholarivoAuthNotice>}{status && <ScholarivoAuthNotice tone={status.tone}>{status.message}</ScholarivoAuthNotice>}<Button className="h-11 w-full" disabled={!isAuthenticated || submitting}>{submitting ? "Updating password…" : "Update password"}</Button></form></AuthShell>;
+}
+
+const invitationMessage = (status: InvitationAcceptanceStatus | "error") => {
+  if (status === "invitation_expired") return "This invitation has expired. Ask a Scholarivo owner to send a new invitation.";
+  if (status === "invitation_reused" || status === "accepted") return "This invitation has already been accepted. Sign in with your Scholarivo account.";
+  if (status === "invitation_revoked") return "This invitation has been revoked. Ask a Scholarivo owner for a new invitation.";
+  if (status === "profile_required") return "The invited Scholarivo profile is not ready. Contact Scholarivo support.";
+  return "This invitation is invalid for the authenticated account or the invitation session is no longer available.";
+};
+
+export function AcceptInvite() {
+  const authentication = useAuthentication();
+  const navigate = useNavigate();
+  const [acceptance, setAcceptance] = useState<InvitationAcceptanceStatus | "checking" | "error">("checking");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirmation?: string }>({});
+  const [status, setStatus] = useState<string>();
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (authentication.isLoading) return;
+    if (authentication.mode !== "supabase" || !authentication.isAuthenticated) {
+      setAcceptance("invitation_required");
+      return;
+    }
+    let active = true;
+    setAcceptance("checking");
+    void getOwnInvitationAcceptance()
+      .then(result => { if (active) setAcceptance(result); })
+      .catch(() => { if (active) setAcceptance("error"); });
+    return () => { active = false; };
+  }, [authentication.isAuthenticated, authentication.isLoading, authentication.mode]);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting || acceptance !== "pending") return;
+    const nextErrors: { password?: string; confirmation?: string } = {};
+    if (!isSecurePassword(password)) nextErrors.password = `Use at least ${MINIMUM_PASSWORD_LENGTH} characters.`;
+    if (!confirmation) nextErrors.confirmation = "Confirm your new password.";
+    else if (password !== confirmation) nextErrors.confirmation = "The passwords do not match.";
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
+    setSubmitting(true);
+    setStatus(undefined);
+    try {
+      const current = await getOwnInvitationAcceptance();
+      if (current !== "pending") {
+        setAcceptance(current);
+        return;
+      }
+      const passwordResult = await authentication.updatePassword(password);
+      if (!passwordResult.ok) {
+        setStatus(passwordResult.message || "Your password could not be saved.");
+        return;
+      }
+      const result = await acceptOwnInvitation();
+      if (result !== "accepted") {
+        setAcceptance(result);
+        return;
+      }
+      setPassword("");
+      setConfirmation("");
+      await authentication.refreshIdentity();
+      navigate("/onboarding", { replace: true });
+    } catch {
+      setStatus("Scholarivo could not complete this invitation. Try the invitation link again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (authentication.isLoading || acceptance === "checking") {
+    return <AuthShell title="Checking your invitation" description="Scholarivo is securely restoring the invited account session."><p role="status" className="text-sm text-muted-foreground">Please wait…</p></AuthShell>;
+  }
+  if (acceptance !== "pending") {
+    return <AuthShell title="Invitation cannot be accepted" description={invitationMessage(acceptance)}><ScholarivoAuthNotice tone="error">{invitationMessage(acceptance)}</ScholarivoAuthNotice></AuthShell>;
+  }
+
+  return <AuthShell title="Accept your Scholarivo invitation" description="Create a password for the authenticated account, then continue directly to onboarding.">
+    <div className="mb-6 rounded-xl border bg-muted/40 p-4 text-sm">
+      <p className="font-semibold">Invited scholar</p>
+      <p className="mt-1 text-muted-foreground">{authentication.user.name}</p>
+      <p className="break-all text-muted-foreground">{authentication.user.email}</p>
+    </div>
+    <form onSubmit={submit} className="space-y-5" noValidate>
+      <div className="space-y-2.5"><Label htmlFor="scholarivo-invite-password">Create password</Label><Input id="scholarivo-invite-password" className="h-11" type="password" autoComplete="new-password" minLength={MINIMUM_PASSWORD_LENGTH} value={password} onChange={event => { setPassword(event.target.value); setFieldErrors(current => ({ ...current, password: undefined })); }} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? "scholarivo-invite-password-error" : "scholarivo-invite-password-hint"} required/><p id="scholarivo-invite-password-hint" className="text-xs leading-5 text-muted-foreground">Use at least {MINIMUM_PASSWORD_LENGTH} characters.</p>{fieldErrors.password && <p id="scholarivo-invite-password-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.password}</p>}</div>
+      <div className="space-y-2.5"><Label htmlFor="scholarivo-invite-confirmation">Confirm password</Label><Input id="scholarivo-invite-confirmation" className="h-11" type="password" autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setFieldErrors(current => ({ ...current, confirmation: undefined })); }} aria-invalid={Boolean(fieldErrors.confirmation)} aria-describedby={fieldErrors.confirmation ? "scholarivo-invite-confirmation-error" : undefined} required/>{fieldErrors.confirmation && <p id="scholarivo-invite-confirmation-error" role="alert" className="text-xs font-medium text-destructive">{fieldErrors.confirmation}</p>}</div>
+      {status && <ScholarivoAuthNotice tone="error">{status}</ScholarivoAuthNotice>}
+      <Button className="h-11 w-full font-semibold" disabled={submitting}>{submitting ? "Accepting invitation…" : "Accept invitation and continue"}</Button>
+    </form>
+  </AuthShell>;
 }
 
 export function AuthCallback() {

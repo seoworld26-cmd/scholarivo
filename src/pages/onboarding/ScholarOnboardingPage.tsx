@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthentication } from "@/context/CurrentUserContext";
-import { EXTERNAL_RESEARCH_IDENTITY_URLS, isOnboardingExemptRole, validateGoogleScholarProfileUrl, validateOptionalScopus, type OrcidReviewProfile } from "@/lib/onboarding";
+import { EXTERNAL_RESEARCH_IDENTITY_URLS, validateGoogleScholarProfileUrl, validateOptionalScopus, type OrcidReviewProfile } from "@/lib/onboarding";
 import { beginOrcidConnection, completeOnboarding, confirmOrcidReview, disconnectPendingOrcid, loadOnboardingReview, saveOptionalResearchProfiles, syncOrcidPublications } from "@/lib/supabaseOnboardingRepository";
 import "./scholarOnboarding.css";
 
@@ -29,7 +29,7 @@ export function ScholarOnboardingPage() {
   const [busy, setBusy] = useState(false);
   const [complete, setComplete] = useState(false);
 
-  const completedAndNotExempt = authentication.scholar?.onboardingStatus === "completed" && !isOnboardingExemptRole(authentication.accountRole);
+  const onboardingCompleted = authentication.scholar?.onboardingStatus === "completed";
   const labels = ["Connect ORCID", "Review profile", "Finish setup"];
   const connected = Boolean(review?.orcidId || authentication.scholar?.orcidId);
   const feedbackClass = feedback?.tone === "error" ? "bg-rose-50 text-rose-800" : feedback?.tone === "success" ? "bg-teal-50 text-teal-900" : "bg-blue-50 text-blue-900";
@@ -64,7 +64,7 @@ export function ScholarOnboardingPage() {
 
   if (authentication.isLoading) return <main className="flex min-h-[100dvh] items-center justify-center" role="status">Restoring your secure Scholarivo session…</main>;
   if (!authentication.isAuthenticated || !authentication.scholarId) return <Navigate to="/auth/signin?returnTo=%2Fonboarding" replace />;
-  if (completedAndNotExempt && !complete) return <Navigate to="/admin" replace />;
+  if (onboardingCompleted && !complete) return <Navigate to="/admin" replace />;
 
   const connect = async () => {
     setBusy(true); setFeedback(undefined);

@@ -9,6 +9,7 @@ import { useScholarData } from "@/context/ScholarDataContext";
 import { datasetDebugger, type SystemOverviewReport } from "@/lib/researchIntelligenceDatasetDebugger";
 import { AdminDatasets } from "@/pages/admin/AdminDatasets";
 import { JournalQualityDatasetRegistry } from "@/pages/owner/JournalQualityDatasetRegistry";
+import { OwnerScholarInvite } from "@/components/owner/OwnerScholarInvite";
 
 export function OwnerOverview() {
   const currentUser = useCurrentUser();
@@ -28,7 +29,7 @@ export function OwnerOverview() {
 export function OwnerScholars() {
   const user = useCurrentUser();
   const { scholarProfile } = useScholarData();
-  return <PageContainer><PageHeader title="Scholars" subtitle="Local prototype mode. No synthetic scholar accounts are generated." /><SectionCard><div className="overflow-auto"><table className="w-full text-sm"><thead className="text-left text-muted-foreground"><tr><th className="p-2">User ID</th><th className="p-2">Name</th><th className="p-2">Email</th><th className="p-2">Role</th><th className="p-2">Status</th></tr></thead><tbody><tr className="border-t"><td className="p-2 font-mono text-xs">{user.id}</td><td className="p-2">{scholarProfile.fullName || scholarProfile.name || user.name}</td><td className="p-2">{user.email || "Not configured"}</td><td className="p-2"><Badge variant="outline">{user.role}</Badge></td><td className="p-2">Local owner profile</td></tr></tbody></table></div></SectionCard></PageContainer>;
+  return <PageContainer><PageHeader title="Scholars" subtitle="Local prototype mode. No synthetic scholar accounts are generated." /><OwnerScholarInvite/><SectionCard><div className="overflow-auto"><table className="w-full text-sm"><thead className="text-left text-muted-foreground"><tr><th className="p-2">User ID</th><th className="p-2">Name</th><th className="p-2">Email</th><th className="p-2">Role</th><th className="p-2">Status</th></tr></thead><tbody><tr className="border-t"><td className="p-2 font-mono text-xs">{user.id}</td><td className="p-2">{scholarProfile.fullName || scholarProfile.name || user.name}</td><td className="p-2">{user.email || "Not configured"}</td><td className="p-2"><Badge variant="outline">{user.role}</Badge></td><td className="p-2">Local owner profile</td></tr></tbody></table></div></SectionCard></PageContainer>;
 }
 
 export type FeatureOverride = "inherit" | "enabled" | "disabled";
