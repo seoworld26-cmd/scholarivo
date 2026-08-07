@@ -90,6 +90,7 @@ export function AdminNetwork() {
   const [slugDraft, setSlugDraft] = useState(publicIdentity.publicSlug);
   const [slugStatus, setSlugStatus] = useState<{ available: boolean; message: string }>();
   const [savingNetworkProfile, setSavingNetworkProfile] = useState(false);
+  const [savingPublicIdentity, setSavingPublicIdentity] = useState(false);
   const [networkSaveStatus, setNetworkSaveStatus] = useState<{
     state: "idle" | "dirty" | "saving" | "saved" | "error";
     message: string;
@@ -167,20 +168,21 @@ export function AdminNetwork() {
   };
 
   const persistIdentity = (next: typeof publicIdentity) => {
-    setPublicIdentity(next);
-    if (authentication.mode === "supabase") {
-      void saveAuthoritativePublicIdentity(next)
-        .then(authoritativeNetworkProfile => {
-          setPublicIdentity(current => current.id === next.id ? {
-            ...current,
-            networkProfile: authoritativeNetworkProfile,
-            updatedAt: new Date().toISOString(),
-          } : current);
-        })
-        .catch(error => {
-          toast.error(error instanceof Error ? error.message : "Your public-profile settings could not be saved.");
-        });
+    if (authentication.mode !== "supabase") {
+      setPublicIdentity(next);
+      return;
     }
+    if (savingPublicIdentity) return;
+    setSavingPublicIdentity(true);
+    void saveAuthoritativePublicIdentity(next)
+      .then(authoritativeIdentity => {
+        setPublicIdentity(current => current.id === next.id ? authoritativeIdentity : current);
+        setSlugDraft(authoritativeIdentity.publicSlug);
+      })
+      .catch(error => {
+        toast.error(error instanceof Error ? error.message : "Your public-profile settings could not be saved.");
+      })
+      .finally(() => setSavingPublicIdentity(false));
   };
 
   const updateSetting = (key: keyof typeof networkSettings, value: any) => {
@@ -248,9 +250,9 @@ export function AdminNetwork() {
     if (authentication.mode === "supabase") {
       const next = { ...publicIdentity, publicSlug: check.normalized, updatedAt: new Date().toISOString() };
       try {
-        await saveAuthoritativePublicIdentity(next);
-        setPublicIdentity(next);
-        setSlugDraft(next.publicSlug);
+        const authoritativeIdentity = await saveAuthoritativePublicIdentity(next);
+        setPublicIdentity(authoritativeIdentity);
+        setSlugDraft(authoritativeIdentity.publicSlug);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Unable to change public address.");
         return;
@@ -303,12 +305,9 @@ export function AdminNetwork() {
     setSavingNetworkProfile(true);
     setNetworkSaveStatus({ state: "saving", message: "Saving and refreshing authoritative Network settings…" });
     try {
-      const authoritativeNetworkProfile = await saveAuthoritativePublicIdentity(identityToSave);
-      setPublicIdentity(current => ({
-        ...current,
-        networkProfile: authoritativeNetworkProfile,
-        updatedAt: new Date().toISOString(),
-      }));
+      const authoritativeIdentity = await saveAuthoritativePublicIdentity(identityToSave);
+      const authoritativeNetworkProfile = authoritativeIdentity.networkProfile;
+      setPublicIdentity(authoritativeIdentity);
       setSecondaryFieldsDraft(authoritativeNetworkProfile.secondaryResearchFields.join(", "));
       setResearchInterestsDraft(authoritativeNetworkProfile.highlightedInterests.join(", "));
       setMethodsDraft(authoritativeNetworkProfile.methodologicalExpertise.join(", "));
@@ -425,7 +424,7 @@ export function AdminNetwork() {
           <section className="space-y-6 border-b pb-6">
             <div><h2 className="text-lg font-semibold">Visibility and Audience</h2><p className="text-xs text-muted-foreground">Control what public visitors, signed-in scholars, and only you can view.</p></div>
             <div className="space-y-3"><Label htmlFor="public-slug">Public Profile URL</Label><p className="break-all rounded-md border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">{currentPublicUrl}</p><div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]"><Input id="public-slug" value={slugDraft} onChange={event => { setSlugDraft(event.target.value.toLowerCase()); setSlugStatus(undefined); }} aria-describedby="public-slug-help"/><Button variant="outline" onClick={checkSlug}>Check Availability</Button><Button variant="outline" onClick={regenerateSlugFromName}>Regenerate from Name</Button><Button onClick={saveSlug} disabled={slugDraft === publicIdentity.publicSlug}>Update Address</Button></div><p id="public-slug-help" className="text-xs text-muted-foreground">Titles such as Dr, Professor, Mr, Ms and Mrs are removed from generated addresses. Established addresses require confirmation before changing.</p>{slugStatus && <p role="status" className={`text-xs font-medium ${slugStatus.available ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>{slugStatus.message}</p>}</div>
-            <div><h3 className="text-sm font-semibold">A. Profile Availability</h3><div className="mt-2 grid gap-3 sm:grid-cols-2">{[["Enable Public Profile", "Allow the canonical profile URL to be viewed.", publicIdentity.visibility.publicEnabled, setPublicProfileEnabled], ["Show My Profile in Scholarivo Network", "Include this profile in the Network directory.", publicIdentity.visibility.networkVisible, setNetworkVisible], ["Allow Public Search", "Allow discovery through Scholarivo public search.", publicIdentity.visibility.allowPublicSearch, (value: boolean) => updatePublicVisibility({ allowPublicSearch: value })], ["Allow Search Engine Indexing", "Permit indexing of Public pages and metadata only.", publicIdentity.visibility.allowSearchEngineIndexing, (value: boolean) => updatePublicVisibility({ allowSearchEngineIndexing: value })]].map(([label, description, checked, onChange]) => <div key={String(label)} className="flex items-center justify-between gap-4 rounded-lg border p-3"><div><Label>{String(label)}</Label><p className="text-xs text-muted-foreground">{String(description)}</p></div><Switch checked={Boolean(checked)} onCheckedChange={onChange as (value: boolean) => void}/></div>)}</div></div>
+            <div aria-busy={savingPublicIdentity}><h3 className="text-sm font-semibold">A. Profile Availability</h3><div className="mt-2 grid gap-3 sm:grid-cols-2">{[["Enable Public Profile", "Allow the canonical profile URL to be viewed.", publicIdentity.visibility.publicEnabled, setPublicProfileEnabled], ["Show My Profile in Scholarivo Network", "Include this profile in the Network directory.", publicIdentity.visibility.networkVisible, setNetworkVisible], ["Allow Public Search", "Allow discovery through Scholarivo public search.", publicIdentity.visibility.allowPublicSearch, (value: boolean) => updatePublicVisibility({ allowPublicSearch: value })], ["Allow Search Engine Indexing", "Permit indexing of Public pages and metadata only.", publicIdentity.visibility.allowSearchEngineIndexing, (value: boolean) => updatePublicVisibility({ allowSearchEngineIndexing: value })]].map(([label, description, checked, onChange]) => <div key={String(label)} className="flex items-center justify-between gap-4 rounded-lg border p-3"><div><Label>{String(label)}</Label><p className="text-xs text-muted-foreground">{String(description)}</p></div><Switch checked={Boolean(checked)} disabled={savingPublicIdentity} onCheckedChange={onChange as (value: boolean) => void}/></div>)}</div><p className="sr-only" role="status" aria-live="polite">{savingPublicIdentity ? "Saving public-profile publishing state" : "Public-profile publishing state saved"}</p></div>
             <div><h3 className="text-sm font-semibold">Visibility presets</h3><p className="text-xs text-muted-foreground">Each preset shows a confirmation preview and changes visibility values only.</p><div className="mt-2 flex flex-wrap gap-2">{Object.entries(VISIBILITY_PRESETS).map(([key, preset]) => <Button key={key} type="button" variant="outline" size="sm" onClick={() => applyPreset(key as keyof typeof VISIBILITY_PRESETS)}>{preset.label}</Button>)}</div></div>
             <div><h3 className="text-sm font-semibold">B. Page Visibility</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{PUBLIC_SCHOLAR_PAGES.map(page => <div key={page} className="rounded-lg border p-3"><Label htmlFor={`label-${page}`}>{PAGE_NAMES[page]}</Label><Input id={`label-${page}`} value={publicIdentity.visibility.pageLabels[page]} onChange={event => updatePageLabel(page, event.target.value)} className="my-2 h-8" maxLength={28}/><VisibilitySelector label={PAGE_NAMES[page]} value={publicIdentity.visibility.pageAudience[page]} onChange={value => updatePage(page, value)}/></div>)}</div></div>
             <div><h3 className="text-sm font-semibold">C. Profile Sections</h3><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{PUBLIC_PROFILE_SECTIONS.map(section => <div key={section} className="rounded-lg border p-3"><Label>{SECTION_NAMES[section]}</Label><div className="mt-2"><VisibilitySelector label={SECTION_NAMES[section]} value={publicIdentity.visibility.sectionAudience[section]} onChange={value => updateSection(section, value)}/></div></div>)}</div></div>

@@ -7,6 +7,7 @@ const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), "ut
 const migration = read("supabase/migrations/202607250001_phase_3_5b_scholar_provisioning_and_network_fix.sql");
 const networkPage = read("src/pages/admin/AdminNetwork.tsx");
 const settingsRepository = read("src/lib/supabaseScholarSettingsRepository.ts");
+const publicRepository = read("src/lib/supabaseScholarRepository.ts");
 const profilePage = read("src/pages/admin/AdminProfile.tsx");
 const ownerParticipationMigration = read("supabase/migrations/202607260001_phase_3_5b_platform_owner_network_participation.sql");
 
@@ -62,9 +63,34 @@ test("Network Profile exposes the complete discovery editor and exact eligibilit
 });
 
 test("Supabase Network saves reload the authoritative scholar_network_settings row", () => {
-  assert.match(settingsRepository, /saveAuthoritativePublicIdentity[\s\S]*readAuthoritativeNetworkProfile/);
+  assert.match(settingsRepository, /saveAuthoritativePublicIdentity[\s\S]*readAuthoritativePublicIdentity/);
   assert.match(settingsRepository, /from\("scholar_network_settings"\)[\s\S]*primary_research_field[\s\S]*research_interests[\s\S]*methods[\s\S]*industries/);
-  assert.match(networkPage, /await saveAuthoritativePublicIdentity\(identityToSave\)[\s\S]*authoritativeNetworkProfile/);
+  assert.match(networkPage, /await saveAuthoritativePublicIdentity\(identityToSave\)[\s\S]*authoritativeIdentity\.networkProfile/);
+});
+
+test("public publishing saves and reloads the canonical identity row before updating the UI", () => {
+  assert.match(settingsRepository, /from\("scholar_public_identity"\)[\s\S]*public_slug,public_enabled,network_visible,allow_public_search,allow_search_engine_indexing/);
+  assert.match(settingsRepository, /p_public_enabled: identity\.visibility\.publicEnabled/);
+  assert.match(settingsRepository, /authoritativePublishingState[\s\S]*expectedPublishingState/);
+  assert.match(networkPage, /saveAuthoritativePublicIdentity\(next\)[\s\S]*setPublicIdentity\(current => current\.id === next\.id \? authoritativeIdentity : current\)/);
+  assert.doesNotMatch(networkPage.slice(networkPage.indexOf("const persistIdentity"), networkPage.indexOf("const updateSetting")), /setPublicIdentity\(next\);[\s\S]*authentication\.mode === "supabase"/);
+});
+
+test("the public resolver uses canonical slug and public_enabled independently of directory and indexing flags", () => {
+  const resolver = migration.slice(migration.indexOf("create or replace function public.resolve_scholar_bundle"), migration.indexOf("create or replace function public.search_scholar_network"));
+  assert.match(resolver, /i\.public_slug = lower\(trim\(p_slug\)\)/);
+  assert.match(resolver, /and \(i\.public_enabled or p\.id = v_viewer\)/);
+  const eligibility = resolver.slice(resolver.indexOf("select p.id into v_target"), resolver.indexOf("if v_target is null"));
+  assert.doesNotMatch(eligibility, /network_visible|allow_public_search|allow_search_engine_indexing/);
+  assert.match(publicRepository, /client\.rpc\("resolve_scholar_bundle", \{ p_slug: publicSlug \}\)/);
+});
+
+test("disabled profiles stay unavailable publicly while enabled owner state survives repository reload", () => {
+  assert.match(migration, /and \(i\.public_enabled or p\.id = v_viewer\)/);
+  assert.match(settingsRepository, /publicEnabled: row\.public_enabled === true/);
+  assert.match(settingsRepository, /networkVisible: row\.network_visible === true/);
+  assert.match(settingsRepository, /allowPublicSearch: row\.allow_public_search === true/);
+  assert.match(settingsRepository, /allowSearchEngineIndexing: row\.allow_search_engine_indexing === true/);
 });
 
 test("linked owner and admin scholar profiles retain role-neutral Network settings ownership", () => {

@@ -97,6 +97,48 @@ export async function readAuthoritativeNetworkProfile(
   });
 }
 
+export async function readAuthoritativePublicIdentity(
+  scholarId: string,
+  fallback: PublicScholarIdentity,
+): Promise<PublicScholarIdentity> {
+  const client = requireClient();
+  const [identityResult, visibilityResult, networkProfile] = await Promise.all([
+    client
+      .from("scholar_public_identity")
+      .select("public_slug,public_enabled,network_visible,allow_public_search,allow_search_engine_indexing,created_at,updated_at")
+      .eq("scholar_id", scholarId)
+      .single(),
+    client
+      .from("scholar_visibility_settings")
+      .select("settings_json")
+      .eq("scholar_id", scholarId)
+      .single(),
+    readAuthoritativeNetworkProfile(scholarId, fallback.networkProfile),
+  ]);
+  if (identityResult.error || !identityResult.data || visibilityResult.error) {
+    throw new Error("Your authoritative public-profile publishing state could not be refreshed.");
+  }
+  const savedVisibility = visibilityResult.data?.settings_json && typeof visibilityResult.data.settings_json === "object"
+    ? visibilityResult.data.settings_json as Partial<PublicScholarIdentity["visibility"]>
+    : {};
+  const row = identityResult.data;
+  return {
+    ...fallback,
+    publicSlug: String(row.public_slug),
+    visibility: {
+      ...fallback.visibility,
+      ...savedVisibility,
+      publicEnabled: row.public_enabled === true,
+      networkVisible: row.network_visible === true,
+      allowPublicSearch: row.allow_public_search === true,
+      allowSearchEngineIndexing: row.allow_search_engine_indexing === true,
+    },
+    networkProfile,
+    createdAt: String(row.created_at || fallback.createdAt),
+    updatedAt: String(row.updated_at || fallback.updatedAt),
+  };
+}
+
 export async function checkAuthoritativeSlugAvailability(
   scholarId: string,
   publicSlug: string,
@@ -112,7 +154,7 @@ export async function checkAuthoritativeSlugAvailability(
 
 export async function saveAuthoritativePublicIdentity(
   identity: PublicScholarIdentity,
-): Promise<PublicScholarNetworkProfile> {
+): Promise<PublicScholarIdentity> {
   const client = requireClient();
   const { error } = await client.rpc("save_own_scholar_public_settings", {
     p_slug: identity.publicSlug,
@@ -128,7 +170,7 @@ export async function saveAuthoritativePublicIdentity(
       ? "That public address is already reserved."
       : "Your authoritative public-profile settings could not be saved.");
   }
-  const authoritative = await readAuthoritativeNetworkProfile(identity.id, identity.networkProfile);
+  const authoritative = await readAuthoritativePublicIdentity(identity.id, identity);
   const expected = normalizeScholarNetworkProfile(identity.networkProfile);
   const persistedFields = (profile: PublicScholarNetworkProfile) => ({
     allowResearchInterestDiscovery: profile.allowResearchInterestDiscovery,
@@ -142,8 +184,25 @@ export async function saveAuthoritativePublicIdentity(
     industryExpertise: profile.industryExpertise,
     collaboration: profile.collaboration,
   });
-  if (JSON.stringify(persistedFields(authoritative)) !== JSON.stringify(persistedFields(expected))) {
+  if (JSON.stringify(persistedFields(authoritative.networkProfile)) !== JSON.stringify(persistedFields(expected))) {
     throw new Error("Supabase saved the request but the authoritative Network settings reread did not match it.");
+  }
+  const expectedPublishingState = {
+    publicSlug: identity.publicSlug.toLowerCase(),
+    publicEnabled: identity.visibility.publicEnabled,
+    networkVisible: identity.visibility.publicEnabled && identity.visibility.networkVisible,
+    allowPublicSearch: identity.visibility.publicEnabled && identity.visibility.allowPublicSearch,
+    allowSearchEngineIndexing: identity.visibility.publicEnabled && identity.visibility.allowSearchEngineIndexing,
+  };
+  const authoritativePublishingState = {
+    publicSlug: authoritative.publicSlug.toLowerCase(),
+    publicEnabled: authoritative.visibility.publicEnabled,
+    networkVisible: authoritative.visibility.networkVisible,
+    allowPublicSearch: authoritative.visibility.allowPublicSearch,
+    allowSearchEngineIndexing: authoritative.visibility.allowSearchEngineIndexing,
+  };
+  if (JSON.stringify(authoritativePublishingState) !== JSON.stringify(expectedPublishingState)) {
+    throw new Error("Supabase saved the request but the authoritative public-profile publishing state did not match it.");
   }
   return authoritative;
 }
