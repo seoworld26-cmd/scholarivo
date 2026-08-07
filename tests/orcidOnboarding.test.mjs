@@ -83,8 +83,9 @@ test("review is editable, ORCID is read-only, works removable, and completion is
   assert.match(migration, /imported_profile_confirmed_at is not null/); assert.match(migration, /auth_user_id = \(select auth\.uid\(\)\)/);
 });
 
-test("optional profiles, routing resilience, and accessible responsive controls are present", () => {
-  assert.match(page, /Google Scholar profile URL \(Optional\)/); assert.match(page, /Scopus Author ID or author-profile URL \(Optional\)/);
+test("required Google Scholar, optional Scopus, routing resilience, and accessible controls are present", () => {
+  assert.match(page, /Google Scholar profile URL \*/); assert.match(page, /Scopus Author ID or author-profile URL \(Optional\)/);
+  assert.match(page, /disabled=\{busy \|\| !googleScholar\.trim\(\)\}/);
   assert.match(page, /loadOnboardingReview/); assert.match(page, /min-h-11/); assert.match(page, /overflow-x-hidden/); assert.match(page, /aria-live="polite"/);
   assert.match(page, /aria-label="Onboarding progress"/); assert.match(page, /Complete Profile and Bio/); assert.match(page, /Add or Import Publications/);
   assert.match(docs, /no ORCID requests/); assert.doesNotMatch(`${page}\n${repository}`, /ORCID_CLIENT_SECRET|access_token|localStorage|sessionStorage/);

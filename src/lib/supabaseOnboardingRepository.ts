@@ -36,7 +36,7 @@ export async function confirmOrcidReview(input: Pick<OrcidReviewProfile, "fullNa
   if (error) throw new Error("Your reviewed profile could not be saved. Check your full name and try again.");
 }
 
-export async function saveOptionalResearchProfiles(input: { googleScholar: GoogleScholarProfileIdentity | null; scopus: string }): Promise<void> {
+export async function saveOptionalResearchProfiles(input: { googleScholar: GoogleScholarProfileIdentity; scopus: string }): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase onboarding is unavailable.");
   const { error } = await client.rpc("save_own_optional_research_profiles", {
@@ -44,14 +44,14 @@ export async function saveOptionalResearchProfiles(input: { googleScholar: Googl
     p_google_scholar_user_id: input.googleScholar?.userId || null,
     p_scopus_profile: input.scopus || null,
   });
-  if (error) throw new Error("Your optional research profiles could not be saved.");
+  if (error) throw new Error("Your Google Scholar profile could not be saved. Check the profile URL and try again.");
 }
 
 export async function completeOnboarding(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase onboarding is unavailable.");
   const { error } = await client.rpc("complete_own_onboarding_after_verified_identity");
-  if (error) throw new Error("Confirm your reviewed ORCID profile before completing setup.");
+  if (error) throw new Error("Confirm your reviewed ORCID profile and add a valid Google Scholar profile before completing setup.");
 }
 
 export async function disconnectPendingOrcid(): Promise<void> {

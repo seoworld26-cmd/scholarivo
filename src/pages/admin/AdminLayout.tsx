@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ScholarivoLogo } from "@/components/ScholarivoLogo";
+import { ScholarBetaBadge } from "@/components/ScholarBetaBadge";
 import { useScholarData } from "@/context/ScholarDataContext";
 import { canAccessOwnerPanel, useAuthentication, useCurrentUser } from "@/context/CurrentUserContext";
 import { isScholarNavigationItemActive, scholarNavigation, scholarNavigationGroups } from "@/config/scholarNavigation";
@@ -168,7 +169,13 @@ export function AdminLayout() {
                 Preview Public Profile
               </Button>
             </Link>
-            <DropdownMenu><DropdownMenuTrigger asChild><button className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary" aria-label={`Open account menu for ${currentUser.name}`}>{accountInitials}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>{currentUser.name}</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/admin/dashboard"><LayoutDashboard className="mr-2 h-4 w-4"/>Dashboard</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to={publicProfilePath}><UserRound className="mr-2 h-4 w-4"/>My Profile</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network"><Network className="mr-2 h-4 w-4"/>Scholar Network</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network?tab=saved"><Bookmark className="mr-2 h-4 w-4"/>Saved Scholars</Link></DropdownMenuItem>{canAccessOwnerPanel(currentUser) && <DropdownMenuItem asChild><Link to="/owner"><ShieldCheck className="mr-2 h-4 w-4" />Owner Control Panel</Link></DropdownMenuItem>}<DropdownMenuItem asChild><Link to="/admin/account">Account Settings</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={() => { void handleSignOut(); }}><LogOut className="mr-2 h-4 w-4"/>Sign Out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-col items-end leading-none">
+                <span className="hidden max-w-28 truncate text-[11px] font-semibold text-foreground sm:block">{currentUser.name}</span>
+                <ScholarBetaBadge className="mt-0.5" />
+              </div>
+              <DropdownMenu><DropdownMenuTrigger asChild><button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary" aria-label={`Open account menu for ${currentUser.name}`}>{accountInitials}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>{currentUser.name}</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/admin/dashboard"><LayoutDashboard className="mr-2 h-4 w-4"/>Dashboard</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to={publicProfilePath}><UserRound className="mr-2 h-4 w-4"/>My Profile</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network"><Network className="mr-2 h-4 w-4"/>Scholar Network</Link></DropdownMenuItem><DropdownMenuItem asChild><Link to="/network?tab=saved"><Bookmark className="mr-2 h-4 w-4"/>Saved Scholars</Link></DropdownMenuItem>{canAccessOwnerPanel(currentUser) && <DropdownMenuItem asChild><Link to="/owner"><ShieldCheck className="mr-2 h-4 w-4" />Owner Control Panel</Link></DropdownMenuItem>}<DropdownMenuItem asChild><Link to="/admin/account">Account Settings</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={() => { void handleSignOut(); }}><LogOut className="mr-2 h-4 w-4"/>Sign Out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+            </div>
           </div>
         </header>
 

@@ -144,9 +144,12 @@ export function UpdatePassword() {
 }
 
 const invitationMessage = (status: InvitationAcceptanceStatus | "error") => {
+  if (status === "authentication_required") return "Open the original Scholarivo invitation link to restore the invited account session.";
+  if (status === "invitation_required") return "No pending invitation was found for this authenticated account. Ask a Scholarivo owner to send a new invitation.";
   if (status === "invitation_expired") return "This invitation has expired. Ask a Scholarivo owner to send a new invitation.";
   if (status === "invitation_reused" || status === "accepted") return "This invitation has already been accepted. Sign in with your Scholarivo account.";
   if (status === "invitation_revoked") return "This invitation has been revoked. Ask a Scholarivo owner for a new invitation.";
+  if (status === "invitation_mismatch") return "This invitation belongs to a different authenticated account. Sign out and open the original invitation again.";
   if (status === "profile_required") return "The invited Scholarivo profile is not ready. Contact Scholarivo support.";
   return "This invitation is invalid for the authenticated account or the invitation session is no longer available.";
 };

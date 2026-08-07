@@ -1,4 +1,5 @@
 import { authenticatedUser, serviceClient } from "../_shared/supabase.ts";
+import { buildInvitationOptions, resolveInvitationRedirectUrl } from "../_shared/invitationRedirect.ts";
 
 const json = (body: unknown, status: number, origin: string | null) => new Response(
   JSON.stringify(body),
@@ -43,11 +44,14 @@ const finiteTtlHours = () => {
 Deno.serve(async request => {
   const appUrl = configuredApp();
   const origin = safeOrigin(request, appUrl);
+  const redirectTo = appUrl
+    ? resolveInvitationRedirectUrl(Deno.env.get("INVITE_REDIRECT_URL"), appUrl.toString())
+    : null;
   if (request.method === "OPTIONS") {
     return origin ? json({ ok: true }, 200, origin) : json({ error: "origin_not_allowed" }, 403, null);
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
-  if (!appUrl) return json({ error: "invitation_unavailable" }, 503, origin);
+  if (!appUrl || !redirectTo) return json({ error: "invitation_unavailable" }, 503, origin);
 
   const user = await authenticatedUser(request);
   if (!user) return json({ error: "authentication_required" }, 401, origin);
@@ -70,15 +74,13 @@ Deno.serve(async request => {
   const displayName = cleanName(body.displayName);
   if (!validEmail(email) || !displayName) return json({ error: "invalid_request" }, 400, origin);
 
-  const redirectTo = new URL("/auth/accept-invite", appUrl.origin).toString();
-  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo,
-    data: {
-      display_name: displayName,
-      full_name: displayName,
-      scholarivo_invited: true,
-    },
+  const inviteOptions = buildInvitationOptions(redirectTo, displayName);
+  console.info("scholar_invitation_redirect_resolved", {
+    operation: "invite_user_by_email",
+    redirectPath: new URL(inviteOptions.redirectTo).pathname,
+    source: Deno.env.get("INVITE_REDIRECT_URL")?.trim() ? "invite_redirect_url" : "app_url_fallback",
   });
+  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, inviteOptions);
   if (inviteError || !invited.user?.id) {
     console.error("scholar_invitation_failed", {
       operation: "invite_user_by_email",

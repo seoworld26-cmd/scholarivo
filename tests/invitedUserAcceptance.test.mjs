@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { buildInvitationOptions, resolveInvitationRedirectUrl } from "../supabase/functions/_shared/invitationRedirect.ts";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [app, authPages, authContext, supabaseClient, onboarding, repository, ownerRepository, inviteFunction, migration, docs] = await Promise.all([
+const [app, authPages, authContext, supabaseClient, onboarding, repository, ownerRepository, ownerInvite, inviteFunction, migration, docs] = await Promise.all([
   read("../src/App.tsx"),
   read("../src/pages/auth/AuthPages.tsx"),
   read("../src/context/CurrentUserContext.tsx"),
@@ -11,6 +12,7 @@ const [app, authPages, authContext, supabaseClient, onboarding, repository, owne
   read("../src/pages/onboarding/ScholarOnboardingPage.tsx"),
   read("../src/lib/supabaseInvitationRepository.ts"),
   read("../src/lib/scholarInvitationRepository.ts"),
+  read("../src/components/owner/OwnerScholarInvite.tsx"),
   read("../supabase/functions/invite-scholar/index.ts"),
   read("../supabase/migrations/202608050001_invited_user_acceptance.sql"),
   read("../docs/INVITED_USER_ACCEPTANCE.md"),
@@ -21,6 +23,8 @@ test("valid invitation creates a password for the authenticated invitee and ente
   assert.match(app, /path="\/auth\/accept-invite" element=\{<AcceptInvite \/>\}/);
   assert.match(acceptancePage, /getOwnInvitationAcceptance\(\)/);
   assert.match(acceptancePage, /authentication\.updatePassword\(password\)/);
+  assert.match(acceptancePage, />Create password</);
+  assert.match(acceptancePage, /authentication\.user\.email/);
   assert.match(acceptancePage, /acceptOwnInvitation\(\)/);
   assert.match(acceptancePage, /navigate\("\/onboarding", \{ replace: true \}\)/);
   assert.match(migration, /where i\.invited_auth_user_id = v_user_id[\s\S]*for update/);
@@ -56,6 +60,8 @@ test("authenticated onboarding and invitation operations cannot target another u
   assert.match(repository, /rpc\("get_own_invitation_acceptance"\)/);
   assert.match(repository, /rpc\("accept_own_invitation"\)/);
   assert.match(migration, /where p\.auth_user_id = v_user_id/);
+  assert.match(migration, /v_auth_email <> lower\(v_invitation\.invited_email::text\)[\s\S]*invitation_mismatch/);
+  assert.match(authPages, /invitation belongs to a different authenticated account/);
   assert.doesNotMatch(repository, /\.from\("profiles"\)|p_target|scholarId|userId/);
   assert.match(onboarding, /onboardingCompleted[\s\S]*<Navigate to="\/admin" replace \/>/);
 });
@@ -73,11 +79,50 @@ test("owner-only server function uses the dedicated allow-listed invitation redi
   assert.match(inviteFunction, /authenticatedUser\(request\)/);
   assert.match(inviteFunction, /\["platform_owner", "platform_admin"\]/);
   assert.match(inviteFunction, /admin\.auth\.admin\.inviteUserByEmail\(email/);
-  assert.match(inviteFunction, /new URL\("\/auth\/accept-invite", appUrl\.origin\)/);
-  assert.match(inviteFunction, /APP_URL/);
+  assert.match(inviteFunction, /Deno\.env\.get\("INVITE_REDIRECT_URL"\)/);
+  assert.match(inviteFunction, /inviteUserByEmail\(email, inviteOptions\)/);
   assert.match(inviteFunction, /register_scholar_invitation/);
   assert.doesNotMatch(ownerRepository, /SERVICE_ROLE|secret|access_token/);
   assert.doesNotMatch(inviteFunction, /console\.error[\s\S]{0,300}\bemail\s*:/);
+});
+
+test("generated invitations use the exact acceptance path with a safe APP_URL fallback", () => {
+  assert.equal(
+    resolveInvitationRedirectUrl("http://localhost:5173/auth/accept-invite", "http://localhost:5173"),
+    "http://localhost:5173/auth/accept-invite",
+  );
+  assert.equal(
+    resolveInvitationRedirectUrl(undefined, "http://localhost:5173/"),
+    "http://localhost:5173/auth/accept-invite",
+  );
+  assert.equal(
+    resolveInvitationRedirectUrl("http://localhost:5173/auth/accept-invite/", "http://localhost:5173/"),
+    "http://localhost:5173/auth/accept-invite",
+  );
+  assert.equal(resolveInvitationRedirectUrl("http://localhost:5173", "http://localhost:5173"), null);
+  assert.equal(resolveInvitationRedirectUrl("https://attacker.example/auth/accept-invite", "http://localhost:5173"), null);
+  assert.equal(resolveInvitationRedirectUrl("not-a-url", "http://localhost:5173"), null);
+  assert.equal(resolveInvitationRedirectUrl("javascript:alert(1)", "http://localhost:5173"), null);
+});
+
+test("Supabase invite options contain the full redirect URL and no origin-only substitute", () => {
+  const options = buildInvitationOptions("http://localhost:5173/auth/accept-invite", "Invited Researcher");
+  assert.equal(options.redirectTo, "http://localhost:5173/auth/accept-invite");
+  assert.notEqual(options.redirectTo, "http://localhost:5173");
+  assert.deepEqual(options.data, {
+    display_name: "Invited Researcher",
+    full_name: "Invited Researcher",
+    scholarivo_invited: true,
+  });
+  assert.match(inviteFunction, /redirectPath: new URL\(inviteOptions\.redirectTo\)\.pathname/);
+  assert.doesNotMatch(inviteFunction, /console\.(?:info|log|error)[\s\S]{0,240}(?:ConfirmationURL|access_token|SERVICE_ROLE)/);
+  assert.doesNotMatch(inviteFunction, /console\.info[\s\S]{0,240}\bredirectTo\s*:/);
+});
+
+test("owner invitation UI invokes invite-scholar and never calls Auth admin directly", () => {
+  assert.match(ownerInvite, /inviteScholar\(email, displayName\)/);
+  assert.match(ownerRepository, /client\.functions\.invoke\("invite-scholar"/);
+  assert.doesNotMatch(`${ownerInvite}\n${ownerRepository}`, /inviteUserByEmail|auth\.admin|SERVICE_ROLE/);
 });
 
 test("invitation RLS is additive and ownership protections are not weakened", () => {

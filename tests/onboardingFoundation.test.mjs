@@ -69,15 +69,16 @@ test("ORCID actions are honest, centralized, and externally safe", () => {
   assert.doesNotMatch(page, /ORCID_CLIENT_SECRET|access_token/);
 });
 
-test("Google Scholar helper validates a citations profile and stores its user identifier", () => {
-  assert.match(helper, /url\.protocol !== "https:"/);
+test("Google Scholar helper validates and normalizes a citations profile and stores its user identifier", () => {
+  assert.match(helper, /\["https:", "http:"\]/);
   assert.match(helper, /"\/citations"/);
   assert.match(helper, /searchParams\.get\("user"\)/);
   assert.match(helper, /\^\[A-Za-z0-9_-\]\{6,64\}\$/);
   assert.match(page, /Open Google Scholar/);
   assert.match(page, /Copy the profile-page address/);
-  assert.match(page, /Google Scholar profile URL \(Optional\)/);
-  assert.match(page, /do not sync citation counts/);
+  assert.match(page, /Google Scholar profile URL \*/);
+  assert.match(page, /required aria-required="true"/);
+  assert.match(page, /do not sync citation counts during onboarding/);
 });
 
 test("Sprint 9B replaces the bounded placeholder with reviewed ORCID completion", () => {

@@ -39,20 +39,23 @@ export type GoogleScholarProfileValidation =
   | { valid: false; message: string };
 
 export function validateGoogleScholarProfileUrl(value: string): GoogleScholarProfileValidation {
-  const candidate = value.trim();
+  const trimmed = value.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+  const candidate = /^(?:www\.)?scholar\.google\.[a-z.]+\//i.test(trimmed)
+    ? `https://${trimmed.replace(/^www\./i, "")}`
+    : trimmed;
   if (!candidate) return { valid: false, message: "Paste your public Google Scholar profile link." };
 
   let url: URL;
   try {
     url = new URL(candidate);
   } catch {
-    return { valid: false, message: "Enter a complete Google Scholar profile URL." };
+    return { valid: false, message: "Enter a Google Scholar citations profile URL." };
   }
 
   const hostname = url.hostname.toLowerCase();
   const googleScholarHost = hostname === "scholar.google.com" || /^scholar\.google\.[a-z.]+$/.test(hostname);
-  if (url.protocol !== "https:" || !googleScholarHost) {
-    return { valid: false, message: "Use a secure Google Scholar citations profile link." };
+  if (!(["https:", "http:"] as string[]).includes(url.protocol) || !googleScholarHost) {
+    return { valid: false, message: "Use a Google Scholar citations profile link." };
   }
   if (url.pathname.replace(/\/+$/, "") !== "/citations") {
     return { valid: false, message: "This is not a Google Scholar citations profile page." };

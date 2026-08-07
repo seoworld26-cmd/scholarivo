@@ -818,6 +818,8 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
     authentication.isAuthenticated,
     authentication.isLoading,
     authentication.mode,
+    authentication.scholar?.onboardingCompletedAt,
+    authentication.scholar?.onboardingStatus,
     authentication.scholar?.publicSlug,
     authentication.scholarId,
     authentication.user.email,
