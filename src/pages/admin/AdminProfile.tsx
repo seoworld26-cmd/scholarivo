@@ -13,6 +13,9 @@ import { calculateProfileCompleteness } from "@/lib/profileCompleteness";
 import { saveAuthoritativeScholarProfile } from "@/lib/supabaseScholarSettingsRepository";
 import { CvUploadPanel } from "@/components/CvUploadPanel";
 import { toast } from "sonner";
+import { validateGoogleScholarProfileUrl } from "@/lib/onboarding";
+import { saveOwnGoogleScholarIdentity } from "@/lib/scholarSyncRepository";
+import { repositoryMode } from "@/lib/supabaseClient";
 import { 
   MapPin, 
   Briefcase, 
@@ -573,13 +576,21 @@ export function AdminProfile() {
     setIsLinkOpen(true);
   };
 
-  const handleSaveLink = () => {
-    setScholarProfile({
-      ...scholarProfile,
-      [linkForm.platform]: linkForm.value.trim()
-    });
-    setIsLinkOpen(false);
-    toast.success("Platform link saved.");
+  const handleSaveLink = async () => {
+    let value = linkForm.value.trim();
+    try {
+      if (linkForm.platform === "googleScholar") {
+        const validation = validateGoogleScholarProfileUrl(value);
+        if (!validation.valid) { toast.error(validation.message); return; }
+        value = validation.identity.normalizedUrl;
+        if (repositoryMode === "supabase") await saveOwnGoogleScholarIdentity(validation.identity);
+      }
+      setScholarProfile({ ...scholarProfile, [linkForm.platform]: value });
+      setIsLinkOpen(false);
+      toast.success("Platform link saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Platform link could not be saved.");
+    }
   };
 
   const handleDeleteLink = (platformKey: string) => {

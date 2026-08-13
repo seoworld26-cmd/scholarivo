@@ -6,10 +6,45 @@ import {
 import { SCHOLARIVO_DEFAULT_DESIGN_SETTINGS } from "@/lib/platformDesignSettings";
 import { getSupabaseClient, repositoryMode } from "@/lib/supabaseClient";
 import { displayCountry } from "@/lib/countryDisplay";
+import { configuredOrcidProfileUrl } from "@/lib/orcidProfileUrl";
 
 const object = (value: unknown): Record<string, any> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
 const array = (value: unknown): any[] => Array.isArray(value) ? value : [];
+
+export async function setOwnPublicationPublicVisibility(
+  scholarId: string,
+  canonicalRecordId: string,
+  publication: Record<string, any>,
+  makePublic: boolean,
+) {
+  if (repositoryMode !== "supabase") throw new Error("Canonical publication persistence is unavailable.");
+  const client = getSupabaseClient();
+  if (!client || !scholarId || !canonicalRecordId) throw new Error("Canonical publication persistence is unavailable.");
+  const { canonicalRecordId: _canonicalRecordId, ...publicationPayload } = publication;
+  const payload = {
+    ...publicationPayload,
+    showOnHomepage: makePublic,
+    hidden: !makePublic,
+    visibility: makePublic ? "public" : "private",
+    status: makePublic ? "Published" : "Draft",
+  };
+  const result = await client.from("scholar_content_records").update({
+    visibility: makePublic ? "public" : "private",
+    publication_status: makePublic ? "published" : "draft",
+    payload,
+    updated_at: new Date().toISOString(),
+  }).eq("id", canonicalRecordId).eq("scholar_id", scholarId).eq("content_type", "publication").select("id,visibility,publication_status,payload").single();
+  if (result.error || !result.data) throw new Error("Publication visibility could not be saved.");
+  return {
+    ...object(result.data.payload),
+    canonicalRecordId: String(result.data.id),
+    visibility: result.data.visibility === "public" ? "public" : "private",
+    status: result.data.publication_status === "published" ? "Published" : "Draft",
+    showOnHomepage: result.data.visibility === "public" && result.data.publication_status === "published",
+    hidden: result.data.visibility !== "public" || result.data.publication_status !== "published",
+  };
+}
 
 export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<PublicScholarBundle | null> {
   if (repositoryMode !== "supabase") return null;
@@ -57,7 +92,7 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     country: displayCountry(object(response.profile).country),
     researchAreas: array(canonical.researchAreas).map(String),
     googleScholar: String(canonical.googleScholar || ""),
-    orcid: String(canonical.orcid || ""),
+    orcid: configuredOrcidProfileUrl(String(canonical.orcid || "")),
     scopus: String(canonical.scopus || ""),
   };
   const profilePhotoPath = String(profile.profilePhotoUrl || "");
@@ -83,6 +118,11 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     totalCitations: metrics.citation_count,
     googleScholarTotalCitations: metrics.citation_count,
     totalPublications: metrics.publication_count,
+    lastGoogleScholarSyncAt: metrics.google_scholar_last_synced_at,
+    nextGoogleScholarSyncAt: metrics.google_scholar_next_sync_at,
+    googleScholarSyncStatus: metrics.google_scholar_sync_status,
+    googleScholarSyncSource: metrics.google_scholar_sync_source,
+    googleScholarSyncError: metrics.google_scholar_sync_error,
   };
   return {
     identity,

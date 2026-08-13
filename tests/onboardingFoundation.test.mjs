@@ -62,7 +62,7 @@ test("ORCID actions are honest, centralized, and externally safe", () => {
   assert.match(page, />Connect ORCID</);
   assert.match(page, /Create the account in the new tab/);
   assert.match(page, /Create an ORCID iD/);
-  assert.match(helper, /orcidRegistration: "https:\/\/orcid\.org\/register"/);
+  assert.match(helper, /orcidRegistration: `\$\{configuredOrcidBaseUrl\(\)\}\/register`/);
   assert.match(page, /href=\{EXTERNAL_RESEARCH_IDENTITY_URLS\.orcidRegistration\}/);
   assert.match(page, /target="_blank"[\s\S]*rel="noopener noreferrer"/);
   assert.match(page, /imports only information publicly available/);
@@ -76,7 +76,8 @@ test("Google Scholar helper validates and normalizes a citations profile and sto
   assert.match(helper, /\^\[A-Za-z0-9_-\]\{6,64\}\$/);
   assert.match(page, /Open Google Scholar/);
   assert.match(page, /Copy the profile-page address/);
-  assert.match(page, /Google Scholar profile URL \*/);
+  assert.match(page, /Google Scholar Profile URL/);
+  assert.match(page, /text-red-600[\s\S]*aria-hidden="true">\*</);
   assert.match(page, /required aria-required="true"/);
   assert.match(page, /do not sync citation counts during onboarding/);
 });

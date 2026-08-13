@@ -5,11 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useScholarData } from "@/context/ScholarDataContext";
 import { toast } from "sonner";
 import { derivePublicationQuality, getPublishedPublications } from "@/lib/researchMetricsSelectors";
 import { usePublicationQuality } from "@/components/journal-quality/usePublicationQuality";
+import { createScholarSyncSession, loadScholarSyncEligibility, loadScholarSyncReviewMatches, publishOwnScholarSyncDrafts, rejectScholarSyncReview, submitScholarSyncPayload, type ScholarSyncEligibility, type ScholarSyncSession } from "@/lib/scholarSyncRepository";
 import { 
   verifyAuthorOwnership, 
   getPublicationAuthorsList 
@@ -46,6 +48,8 @@ export function AdminCitationSync() {
   type SyncSection = "import" | "review" | "updates" | "history" | "settings";
   const sectionFromUrl = (value: string | null): SyncSection => ({ sync: "import", "review-matches": "review", "citation-updates": "updates", history: "history", settings: "settings" }[value || ""] as SyncSection) || "import";
   const [activeTab, setActiveTab] = useState<SyncSection>(() => sectionFromUrl(searchParams.get("section")));
+  const [selectedDraftReviews, setSelectedDraftReviews] = useState<string[]>([]);
+  const [scholarSyncEligibility, setScholarSyncEligibility] = useState<ScholarSyncEligibility | null>(null);
 
   const [ownershipReviewModal, setOwnershipReviewModal] = useState<{
     isOpen: boolean;
@@ -67,20 +71,11 @@ export function AdminCitationSync() {
   } | null>(null);
 
   const getGSLastSync = () => {
-    return localStorage.getItem("scholarivo_last_gs_sync_at") || (researchMetrics as any)?.lastGoogleScholarSyncAt || "";
+    return researchMetrics.lastGoogleScholarSyncAt || "";
   };
 
   const getGSNextSyncAvailable = () => {
-    const stored = localStorage.getItem("scholarivo_next_gs_sync_available_at");
-    if (stored) return stored;
-    
-    const lastSync = getGSLastSync();
-    if (lastSync) {
-      const date = new Date(lastSync);
-      date.setDate(date.getDate() + 3);
-      return date.toISOString();
-    }
-    return "";
+    return scholarSyncEligibility?.nextSyncAt || "";
   };
 
   const getGSSyncLockStatus = () => {
@@ -111,26 +106,16 @@ export function AdminCitationSync() {
     return { isLocked: true, remainingText };
   };
 
-  const activateGSSyncLock = (dateTimeStr?: string) => {
-    const lastSync = dateTimeStr || new Date().toISOString();
-    localStorage.setItem("scholarivo_last_gs_sync_at", lastSync);
-    
-    const nextAvailable = new Date(lastSync);
-    nextAvailable.setDate(nextAvailable.getDate() + 3);
-    localStorage.setItem("scholarivo_next_gs_sync_available_at", nextAvailable.toISOString());
-    
-    setResearchMetrics((prev: any) => ({
-      ...prev,
-      lastGoogleScholarSyncAt: lastSync
-    }));
-  };
+  // Only the complete server transaction may establish Google Scholar success
+  // and cooldown. Legacy review actions must never create a browser-only lock.
+  const activateGSSyncLock = () => undefined;
 
   const [syncSource, setSyncSource] = useState<"google" | "scopus">(() => searchParams.get("source") === "scopus" ? "scopus" : "google");
 
   useEffect(() => {
     const quality = derivePublicationQuality(pubs, qualityResolutions);
     const candidates = [
-      { source: "Google Scholar", timestamp: localStorage.getItem("scholarivo_last_gs_sync_at") || (researchMetrics as any).lastGoogleScholarSyncAt },
+      { source: "Google Scholar", timestamp: researchMetrics.lastGoogleScholarSyncAt },
       { source: "Scopus", timestamp: localStorage.getItem("scholarivo_last_scopus_sync_at") || (researchMetrics as any).lastScopusSyncAt },
     ].filter(candidate => candidate.timestamp);
     const additions = candidates.filter(candidate => !impactSnapshots.some(snapshot => snapshot.syncSession === `${candidate.source}:${candidate.timestamp}`)).map(candidate => ({
@@ -381,7 +366,9 @@ export function AdminCitationSync() {
     }
 
     // 1. Update Profile Metrics (C)
-    if (data.profile) {
+    // Extension-delivered profile totals are applied only after the authenticated
+    // ScholarSync endpoint persists them. Manual JSON remains a review-only path.
+    if (data.profile && !isAutoSync) {
       const p = data.profile;
       const today = new Date().toISOString().split("T")[0];
       setResearchMetrics(prev => ({
@@ -450,8 +437,19 @@ export function AdminCitationSync() {
     }
 
     // 1. Listen for window postMessage
-    const handleMessage = (event: MessageEvent) => {
+    const handleMessage = async (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
       const data = event.data;
+      if (data?.type === "SCHOLARIVO_SYNCLENS_SESSION_REQUEST") {
+        try {
+          const session = await createScholarSyncSession();
+          window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_READY", session }, window.location.origin);
+        } catch {
+          window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_ERROR" }, window.location.origin);
+          toast.error("Link a Google Scholar profile before using Scholarivo SyncLens.");
+        }
+        return;
+      }
       if (data && data.type === "SCHOLARIVO_SYNCLENS_DATA") {
         const payload = data.payload;
         if (
@@ -473,58 +471,88 @@ export function AdminCitationSync() {
           setProfileUpdatedThisSession(payload.profile ? true : false);
           setSyncSuccess(null);
 
-          // Save temporarily in localStorage for page refresh persistence fallback
           try {
-            localStorage.setItem("scholarivo_pending_synclens_import", JSON.stringify(payload));
-          } catch (e) {
-            console.error("Failed to save SyncLens import to localStorage", e);
+            if (payload.platform === "Google Scholar") {
+              const result = await submitScholarSyncPayload(data.session as ScholarSyncSession, payload);
+              setResearchMetrics(previous => ({
+                ...previous,
+                totalCitations: result.citations,
+                hIndex: result.hIndex,
+                i10Index: result.i10Index,
+                googleScholarTotalCitations: result.citations,
+                googleScholarHIndex: result.hIndex,
+                googleScholarI10Index: result.i10Index,
+                lastGoogleScholarSyncAt: result.lastSyncedAt,
+                nextGoogleScholarSyncAt: result.nextSyncAt || undefined,
+                googleScholarSyncStatus: result.syncStatus,
+                googleScholarSyncSource: result.syncSource,
+              }));
+              setScholarSyncEligibility({
+                eligible: !result.nextSyncAt, nextSyncAt: result.nextSyncAt || null,
+                cooldownEnabled: Boolean(result.nextSyncAt), cooldownHours: 0,
+              });
+              setPubs(result.publications);
+              setParsedRecords(result.reviewMatches);
+              setActiveTab("review");
+              setSyncSuccess({
+                profileMetricsUpdated: true,
+                publicationsScanned: result.publicationSummary.received,
+                exactMatchesUpdated: result.publicationSummary.matched,
+                matchedRecords: result.publicationSummary.matched,
+                updatedRecords: result.publicationSummary.matched,
+                newPublicationsAdded: result.publicationSummary.importedAsDraft,
+                unmatchedSkipped: 0,
+                snapshotsCreated: result.publicationSummary.matched + result.publicationSummary.importedAsDraft,
+              });
+              toast.success(`ScholarSync saved ${result.publicationSummary.received} publication records and profile metrics.`);
+              return;
+            }
+            processSyncLensJSON(payload, true);
+          } catch {
+            toast.error("ScholarSync could not securely save these metrics. No values were changed.");
           }
-
-          processSyncLensJSON(payload, true);
         }
       }
     };
     window.addEventListener("message", handleMessage);
 
-    // 2. Check fallback query parameters and localStorage key
-    if (urlParams.get("synclens") === "1" || window.location.search.includes("synclens=1")) {
-      const pendingData = localStorage.getItem("scholarivo_pending_synclens_import");
-      if (pendingData) {
-        try {
-          const payload = JSON.parse(pendingData);
-          if (
-            payload &&
-            payload.source === "Scholarivo SyncLens" &&
-            (payload.platform === "Google Scholar" || payload.platform === "Scopus") &&
-            Array.isArray(payload.publications)
-          ) {
-            if (payload.platform === "Scopus") {
-              setSyncSource("scopus");
-            } else {
-              setSyncSource("google");
-            }
-
-            // Reset statistics
-            setSkippedCount(0);
-            setNewPubsAddedCount(0);
-            setOriginalScannedCount(payload.publications.length);
-            setProfileUpdatedThisSession(payload.profile ? true : false);
-            setSyncSuccess(null);
-
-            // Consume/remove the pending key
-            localStorage.removeItem("scholarivo_pending_synclens_import");
-
-            processSyncLensJSON(payload, true);
-          }
-        } catch (e) {
-          console.error("Failed to parse fallback SyncLens data from localStorage", e);
-        }
-      }
-    }
-
     return () => {
       window.removeEventListener("message", handleMessage);
     };
+  }, []);
+
+  const draftReviewIds = parsedRecords.filter(record => record.serverReview && record.persistedDraft).map(record => String(record.id));
+  const allDraftsSelected = draftReviewIds.length > 0 && draftReviewIds.every(id => selectedDraftReviews.includes(id));
+  const toggleAllDraftReviews = () => setSelectedDraftReviews(allDraftsSelected ? [] : draftReviewIds);
+  const toggleDraftReview = (id: string) => setSelectedDraftReviews(current =>
+    current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  const handlePublishSelectedDrafts = async () => {
+    try {
+      const result = await publishOwnScholarSyncDrafts(selectedDraftReviews);
+      if (result.published === 0) {
+        toast.info("No eligible draft publications were selected.");
+        return;
+      }
+      const publishedIds = new Set(selectedDraftReviews);
+      setPubs(result.publications);
+      setParsedRecords(current => current.filter(record => !publishedIds.has(String(record.id))));
+      setResearchMetrics(previous => ({ ...previous, totalPublications: result.publicationCount }));
+      setSelectedDraftReviews([]);
+      toast.success(`${result.published} publication${result.published === 1 ? "" : "s"} published.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Selected drafts could not be published.");
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    loadScholarSyncEligibility().then(status => {
+      if (active) setScholarSyncEligibility(status);
+    }).catch(() => undefined);
+    loadScholarSyncReviewMatches().then(matches => {
+      if (active && matches.length) setParsedRecords(matches);
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   // Google Scholar Raw Text or JSON Parser (C & J)
@@ -1249,7 +1277,12 @@ export function AdminCitationSync() {
     }
   };
 
-  const handleIgnoreRecord = (id: string) => {
+  const handleIgnoreRecord = async (id: string) => {
+    const record = parsedRecords.find(item => item.id === id);
+    if (record?.serverReview) {
+      try { await rejectScholarSyncReview(id); }
+      catch (error) { toast.error(error instanceof Error ? error.message : "Review could not be dismissed."); return; }
+    }
     setParsedRecords(parsedRecords.filter((r) => r.id !== id));
     setSkippedCount((prev) => prev + 1);
     toast.info("Imported record ignored.");
@@ -1789,11 +1822,15 @@ Cited by 134
               <span className="font-bold text-slate-800">{syncSuccess.publicationsScanned}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Exact matches updated:</span>
-              <span className="font-bold text-slate-800 text-green-600">{syncSuccess.exactMatchesUpdated}</span>
+              <span className="text-slate-500">Matched records:</span>
+              <span className="font-bold text-slate-800 text-green-600">{syncSuccess.matchedRecords ?? syncSuccess.exactMatchesUpdated}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">New publications added:</span>
+              <span className="text-slate-500">Updated records:</span>
+              <span className="font-bold text-slate-800 text-green-600">{syncSuccess.updatedRecords ?? syncSuccess.exactMatchesUpdated}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">New private drafts:</span>
               <span className="font-bold text-slate-800 text-blue-600">{syncSuccess.newPublicationsAdded}</span>
             </div>
             <div className="flex justify-between">
@@ -1808,7 +1845,7 @@ Cited by 134
 
           {syncSuccess.newPublicationsAdded > 0 && (
             <div className="bg-amber-50 border border-amber-200/60 rounded-lg p-3 text-xs text-amber-800">
-              New records added from SyncLens use Google Scholar metadata only. Please review DOI, indexing, quartile, and visibility before publishing.
+              New records were saved as private drafts using Google Scholar metadata. Review DOI, indexing and journal details before publishing.
             </div>
           )}
 
@@ -1870,6 +1907,19 @@ Cited by 134
                 <h3 className="font-bold text-[#0f172a] text-base">Verify Match Confidences</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">{parsedRecords.length} records parsed</p>
               </div>
+              <div className="flex items-center gap-2 flex-wrap">
+              {!isScopusMode && draftReviewIds.length > 0 && (
+                <>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <Checkbox checked={allDraftsSelected} onCheckedChange={toggleAllDraftReviews} aria-label="Select all new ScholarSync draft publications" />
+                    Select All New ({draftReviewIds.length})
+                  </label>
+                  <Button onClick={handlePublishSelectedDrafts} disabled={selectedDraftReviews.length === 0}
+                    className="h-9 bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500">
+                    Publish Selected ({selectedDraftReviews.length})
+                  </Button>
+                </>
+              )}
               {hasExactMatches && (
                 <Button
                   onClick={handleUpdateAllExactMatches}
@@ -1883,6 +1933,7 @@ Cited by 134
                   <Check className="h-4 w-4 shrink-0" /> Update All Exact Matches
                 </Button>
               )}
+              </div>
             </div>
 
             {lockStatus.isLocked && (
@@ -1956,7 +2007,7 @@ Cited by 134
             {parsedRecords.some((r) => isScopusMode ? r.status === "New publication" : (r.confidence === "Unmatched" || !r.matchedPubId)) && (
               <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-800">
                 <Info className="h-4 w-4 shrink-0 mt-0.5 text-blue-600" />
-                <p>Unmatched records are not added to your publication list unless you choose <strong className="font-semibold">Add as New Publication</strong>.</p>
+                <p>New ScholarSync records are saved immediately as private drafts. They remain off your public profile until you select and publish them.</p>
               </div>
             )}
 
@@ -1999,8 +2050,16 @@ Cited by 134
                       return (
                         <tr key={record.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition-colors">
                           <td className="py-4 px-3 max-w-[280px]">
-                            <span className="font-bold text-slate-900 block truncate" title={record.title}>{record.title}</span>
+                            <div className="flex items-start gap-2">
+                              {record.persistedDraft && <Checkbox
+                                checked={selectedDraftReviews.includes(String(record.id))}
+                                onCheckedChange={() => toggleDraftReview(String(record.id))}
+                                aria-label={`Select ${record.title} for publication`}
+                              />}
+                              <div className="min-w-0"><span className="font-bold text-slate-900 block truncate" title={record.title}>{record.title}</span>
                             <span className="text-[11px] text-slate-500 block truncate mt-0.5" title={record.authors}>{record.authors}</span>
+                              </div>
+                            </div>
                             {isScopusMode && record.scopusEid && (
                               <span className="text-[10px] font-mono text-slate-400 block mt-0.5">EID: {record.scopusEid}</span>
                             )}
@@ -2032,7 +2091,11 @@ Cited by 134
                           </td>
                           <td className="py-4 px-3 text-right whitespace-nowrap">
                             <div className="flex gap-2 justify-end items-center flex-wrap">
-                               {matchedPub && isExactOrPossible ? (
+                              {record.persistedDraft ? (
+                                <Button disabled variant="outline" className="h-9 px-3.5 text-xs font-bold">
+                                  Imported as Draft
+                                </Button>
+                              ) : matchedPub && isExactOrPossible ? (
                                 <>
                                   <Button 
                                     onClick={() => handleUpdateCitations(record)}

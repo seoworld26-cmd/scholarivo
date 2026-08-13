@@ -5,6 +5,7 @@ import { createPublicScholarIdentity, migrateLegacyGeneratedTitleSlug, normalize
 import { useAuthentication } from "@/context/CurrentUserContext";
 import { getSupabaseClient, repositoryMode } from "@/lib/supabaseClient";
 import { displayCountry } from "@/lib/countryDisplay";
+import { configuredOrcidProfileUrl } from "@/lib/orcidProfileUrl";
 import {
   scholarProfile as initialProfile,
   researchMetrics as initialMetrics,
@@ -73,6 +74,10 @@ export interface ResearchMetrics {
   googleScholarSinceHIndex?: number;
   googleScholarSinceI10Index?: number;
   lastGoogleScholarSyncAt?: string;
+  nextGoogleScholarSyncAt?: string;
+  googleScholarSyncStatus?: "ready" | "synced" | "error";
+  googleScholarSyncSource?: string;
+  googleScholarSyncError?: string;
 }
 
 export interface FeatureSettings {
@@ -652,17 +657,17 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
       ].find(Boolean);
       if (primaryError) throw primaryError;
 
-      const contentRows: Array<{ content_type: string; payload: Record<string, any> }> = [];
+      const contentRows: Array<{ id: string; content_type: string; visibility: string; publication_status: string; payload: Record<string, any> }> = [];
       const pageSize = 500;
       for (let offset = 0; ; offset += pageSize) {
         const result = await client
           .from("scholar_content_records")
-          .select("content_type,payload")
+          .select("id,content_type,visibility,publication_status,payload")
           .eq("scholar_id", scholarId)
           .order("created_at", { ascending: true })
           .range(offset, offset + pageSize - 1);
         if (result.error) throw result.error;
-        const page = (result.data || []) as Array<{ content_type: string; payload: Record<string, any> }>;
+        const page = (result.data || []) as Array<{ id: string; content_type: string; visibility: string; publication_status: string; payload: Record<string, any> }>;
         contentRows.push(...page);
         if (page.length < pageSize) break;
       }
@@ -678,12 +683,21 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
       const network = networkResult.data;
       const researchIdentities = new Map((researchIdentitiesResult.data || []).map(row => [String(row.provider), row]));
       const metricPayload = contentRows.find(row => row.content_type === "metric")?.payload || {};
+      const hasCanonicalGoogleScholarSync = Boolean(metricResult.data?.google_scholar_last_synced_at);
       const metrics = {
         ...metricPayload,
-        hIndex: metricPayload.hIndex ?? metricResult.data?.h_index ?? 0,
-        i10Index: metricPayload.i10Index ?? metricResult.data?.i10_index ?? 0,
-        totalCitations: metricPayload.totalCitations ?? metricResult.data?.citation_count ?? 0,
+        hIndex: hasCanonicalGoogleScholarSync ? metricResult.data?.h_index ?? 0 : metricPayload.hIndex ?? metricResult.data?.h_index ?? 0,
+        i10Index: hasCanonicalGoogleScholarSync ? metricResult.data?.i10_index ?? 0 : metricPayload.i10Index ?? metricResult.data?.i10_index ?? 0,
+        totalCitations: hasCanonicalGoogleScholarSync ? metricResult.data?.citation_count ?? 0 : metricPayload.totalCitations ?? metricResult.data?.citation_count ?? 0,
         totalPublications: metricPayload.totalPublications ?? metricResult.data?.publication_count ?? 0,
+        googleScholarTotalCitations: hasCanonicalGoogleScholarSync ? metricResult.data?.citation_count ?? 0 : metricPayload.googleScholarTotalCitations,
+        googleScholarHIndex: hasCanonicalGoogleScholarSync ? metricResult.data?.h_index ?? 0 : metricPayload.googleScholarHIndex,
+        googleScholarI10Index: hasCanonicalGoogleScholarSync ? metricResult.data?.i10_index ?? 0 : metricPayload.googleScholarI10Index,
+        lastGoogleScholarSyncAt: metricResult.data?.google_scholar_last_synced_at || undefined,
+        nextGoogleScholarSyncAt: metricResult.data?.google_scholar_next_sync_at || undefined,
+        googleScholarSyncStatus: metricResult.data?.google_scholar_sync_status || undefined,
+        googleScholarSyncSource: metricResult.data?.google_scholar_sync_source || undefined,
+        googleScholarSyncError: metricResult.data?.google_scholar_sync_error || undefined,
       } as ResearchMetrics;
       const displayName = String(profile.display_name || authentication.user.name || "Scholar");
       const identityBase = createPublicScholarIdentity(
@@ -751,7 +765,7 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         xProfile: "",
         researchGate: "",
         googleScholar: String(researchIdentities.get("google_scholar")?.profile_url || ""),
-        orcid: String(researchIdentities.get("orcid")?.profile_url || ""),
+        orcid: configuredOrcidProfileUrl(String(researchIdentities.get("orcid")?.external_id || researchIdentities.get("orcid")?.profile_url || "")),
         scopus: String(researchIdentities.get("scopus")?.profile_url || ""),
         wos: "",
         personalWebsite: "",
@@ -766,7 +780,14 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         publicationNameVariants: [],
       });
       setResearchMetrics(metrics);
-      setPublications(contentRows.filter(row => row.content_type === "publication").map(row => row.payload));
+      setPublications(contentRows.filter(row => row.content_type === "publication").map(row => ({
+        ...row.payload,
+        canonicalRecordId: row.id,
+        visibility: row.visibility === "public" ? "public" : "private",
+        status: row.publication_status === "published" ? "Published" : "Draft",
+        showOnHomepage: row.visibility === "public" && row.publication_status === "published",
+        hidden: row.visibility !== "public" || row.publication_status !== "published",
+      })));
       setProjects(contentRows.filter(row => row.content_type === "project").map(row => row.payload));
       setInnovations([]);
       setTeachingCourses([]);

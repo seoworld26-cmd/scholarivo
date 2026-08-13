@@ -244,8 +244,10 @@ export function resolvePublicationAbsStatus(_publication: any, canonicalJournal?
 }
 
 export function resolvePublicationQualityBadges(publication: any, canonicalJournal?: CanonicalJournal, options: PublicationQualityResolverOptions = {}): PublicationQualityResolution {
+  const persistedQuality = publication?.journalQuality && typeof publication.journalQuality === "object" ? publication.journalQuality : undefined;
   const sjr = resolvePublicationSjrQuality(publication, canonicalJournal, options);
-  const quartile = sjr.displayedSjr.quartile;
+  const persistedQuartile = asQuartile(persistedQuality?.quartile);
+  const quartile = sjr.displayedSjr.quartile || persistedQuartile;
   const scopus = resolvePublicationScopusStatus(publication, canonicalJournal);
   const wos = resolvePublicationWosStatus(publication, canonicalJournal);
   const abdc = resolvePublicationAbdcStatus(publication, canonicalJournal);
@@ -255,19 +257,19 @@ export function resolvePublicationQualityBadges(publication: any, canonicalJourn
   const journalExpected = Boolean(publication.journal || publication.sourceTitle || publication.issn || publication.eissn);
   return {
     publicationId: publication.id,
-    canonicalJournalId: canonicalJournal?.id || publication.canonicalJournalId,
-    scopus: scopus.verified,
-    scopusStatus: scopus.status,
+    canonicalJournalId: canonicalJournal?.id || publication.canonicalJournalId || persistedQuality?.canonicalJournalId,
+    scopus: canonicalJournal ? scopus.verified : persistedQuality?.scopusIndexed === true,
+    scopusStatus: canonicalJournal ? scopus.status : persistedQuality?.scopusIndexed === true ? "verified" : scopus.status,
     scopusEvidence: scopus.evidence,
     scopusEvidenceLevel: scopus.evidenceLevel,
     quartile,
-    quartileVerified: sjr.displayedSjr.status === "verified" && Boolean(quartile),
+    quartileVerified: Boolean(quartile) && (sjr.displayedSjr.status === "verified" || persistedQuality?.status === "ENRICHED" || persistedQuality?.status === "MATCHED CURRENT FALLBACK"),
     historicalSjr: sjr.historicalSjr,
     currentSjr: sjr.currentSjr,
     displayedSjr: sjr.displayedSjr,
-    quartileDisplayLabel: quartile ? `${quartile}${sjr.fallbackUsed || options.primaryQuartile === "current" ? " Current" : ""}` : undefined,
+    quartileDisplayLabel: quartile ? `${quartile}${sjr.fallbackUsed || persistedQuality?.currentFallback || options.primaryQuartile === "current" ? " Current" : ""}` : undefined,
     quartileTooltip: sjr.quartileTooltip,
-    fallbackUsed: sjr.fallbackUsed,
+    fallbackUsed: sjr.fallbackUsed || persistedQuality?.currentFallback === true,
     legacyClassification: sjr.legacyClassification,
     legacyConflict: sjr.legacyConflict,
     wosCoverage: wos.coverage,
@@ -277,7 +279,7 @@ export function resolvePublicationQualityBadges(publication: any, canonicalJourn
     peerReviewed: publication.peerReviewed === true || String(publication.reviewStatus || "").toLowerCase() === "peer reviewed",
     openAccess: publication.openAccess === true || Boolean(oaText),
     openAccessType,
-    unresolved: journalExpected && !canonicalJournal,
+    unresolved: journalExpected && !canonicalJournal && !persistedQuality,
   };
 }
 
@@ -319,6 +321,8 @@ export async function listCanonicalJournals() {
 interface PublicationQualityLookup {
   byId: Map<string, CanonicalJournal>;
   byRecordId: Map<string, CanonicalJournal>;
+  byIdentifier: Map<string, CanonicalJournal>;
+  byTitle: Map<string, CanonicalJournal>;
   sjrByCanonical: Map<string, Array<Record<string, unknown>>>;
   verifiedMatches: Map<string | number, any[]>;
 }
@@ -395,12 +399,23 @@ async function loadPublicationQualityLookup(): Promise<PublicationQualityLookup>
   });
   const byId = new Map(registry.map(journal => [journal.id, journal]));
   const byRecordId = new Map<string, CanonicalJournal>();
+  const identifierCandidates = new Map<string, CanonicalJournal[]>();
+  const titleCandidates = new Map<string, CanonicalJournal[]>();
+  registry.forEach(journal => {
+    const identifiers = [journal.issn, journal.eissn, ...journal.additionalIdentifiers, ...journal.issns]
+      .map(normalizeJournalIdentifier).filter(Boolean);
+    identifiers.forEach(identifier => addGrouped(identifierCandidates, identifier, journal));
+    [journal.journalTitle, journal.title, journal.normalizedTitle, journal.titleKey, ...journal.alternativeTitles]
+      .map(normalizeJournalTitle).filter(Boolean).forEach(title => addGrouped(titleCandidates, title, journal));
+  });
+  const byIdentifier = new Map([...identifierCandidates].filter(([, candidates]) => new Set(candidates.map(item => item.id)).size === 1).map(([key, candidates]) => [key, candidates[0]]));
+  const byTitle = new Map([...titleCandidates].filter(([, candidates]) => new Set(candidates.map(item => item.id)).size === 1).map(([key, candidates]) => [key, candidates[0]]));
   registry.forEach(journal => journal.classifications.forEach(item => item.recordId && byRecordId.set(String(item.recordId), journal)));
   const verifiedMatches = new Map<string | number, any[]>();
   matches.filter(match => match.verificationStatus === "verified" || match.verificationStatus === "owner_verified").forEach(match => {
     verifiedMatches.set(match.publicationId, [...(verifiedMatches.get(match.publicationId) || []), match]);
   });
-  return { byId, byRecordId, sjrByCanonical, verifiedMatches };
+  return { byId, byRecordId, byIdentifier, byTitle, sjrByCanonical, verifiedMatches };
   })();
 
   lookupCache = { revision, promise };
@@ -418,11 +433,18 @@ export async function resolvePublicationQuality(publications: any[], options: Pu
   if (cached) return cached;
 
   const promise = (async () => {
-  const { byId, byRecordId, sjrByCanonical, verifiedMatches } = await loadPublicationQualityLookup();
+  const { byId, byRecordId, byIdentifier, byTitle, sjrByCanonical, verifiedMatches } = await loadPublicationQualityLookup();
   const resolutions = new Map<string | number, PublicationQualityResolution>();
   safePublications.forEach(publication => {
     const match = (verifiedMatches.get(publication.id) || [])[0];
-    const canonical = byId.get(publication.canonicalJournalId) || byId.get(match?.canonicalJournalId) || byRecordId.get(match?.recordId);
+    const identifiers = [publication.issn, publication.eissn, ...(Array.isArray(publication.issns) ? publication.issns : [])]
+      .map(normalizeJournalIdentifier).filter(Boolean);
+    const identifierMatches = [...new Set(identifiers.map(identifier => byIdentifier.get(identifier)).filter(Boolean))];
+    const canonicalSourceId = String(publication.canonicalJournalId || publication.canonicalSourceId || publication.journalSourceId || "");
+    const journalTitle = normalizeJournalTitle(publication.journal || publication.sourceTitle || "");
+    const canonical = byId.get(canonicalSourceId) || byId.get(match?.canonicalJournalId) || byRecordId.get(match?.recordId)
+      || (identifierMatches.length === 1 ? identifierMatches[0] : undefined)
+      || (journalTitle ? byTitle.get(journalTitle) : undefined);
     resolutions.set(publication.id, resolvePublicationQualityBadges(publication, canonical, { ...options, sjrClassifications: canonical ? sjrByCanonical.get(canonical.id) : [] }));
   });
   return resolutions;

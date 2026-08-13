@@ -24,6 +24,7 @@ export function ScholarOnboardingPage() {
   const [review, setReview] = useState<OrcidReviewProfile | null>(null);
   const [areas, setAreas] = useState("");
   const [googleScholar, setGoogleScholar] = useState(authentication.scholar?.googleScholarProfileUrl || "");
+  const [googleScholarError, setGoogleScholarError] = useState("");
   const [scopus, setScopus] = useState("");
   const [feedback, setFeedback] = useState<Feedback>();
   const [busy, setBusy] = useState(false);
@@ -83,7 +84,11 @@ export function ScholarOnboardingPage() {
   const finish = async () => {
     const gs = validateGoogleScholarProfileUrl(googleScholar);
     const scopusResult = validateOptionalScopus(scopus);
-    if (!gs.valid) return setFeedback({ tone: "error", message: gs.message });
+    if (!gs.valid) {
+      setGoogleScholarError("Add a valid Google Scholar profile URL to continue.");
+      return;
+    }
+    setGoogleScholarError("");
     if (!scopusResult.valid) return setFeedback({ tone: "error", message: scopusResult.message });
     setBusy(true);
     try {
@@ -121,7 +126,19 @@ export function ScholarOnboardingPage() {
         <div><Label htmlFor="review-areas">Research keywords or areas</Label><Input id="review-areas" className="mt-2 min-h-11" value={areas} placeholder="Research areas not identified" onChange={event => setAreas(event.target.value)}/><p className="mt-1 text-xs text-slate-500">Separate areas with commas.</p></div>
         <div><h3 className="font-semibold">Public ORCID works</h3>{review?.importSummary && <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{[["Found", review.importSummary.worksFound], ["Matched", review.importSummary.worksMatched], ["Ready", review.importSummary.worksReady], ["Review", review.importSummary.worksRequiringReview]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 text-center"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-lg font-bold text-slate-900">{value}</dd></div>)}</dl>}<p className="mt-3 text-xs text-slate-500">Up to two recent works are shown below. All approved public works will be considered during import.</p>{review?.works.length ? <ul className="mt-2 space-y-2">{review.works.slice(0, 2).map(work => <li key={work.id} className="flex items-start gap-3 rounded-xl border p-3"><span className="min-w-0 flex-1 text-sm"><strong className="block">{work.title}</strong><span className="text-slate-500">{[work.source, work.year, work.doi].filter(Boolean).join(" · ")}</span></span><button type="button" aria-label={`Remove ${work.title} from preview`} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-rose-700" onClick={() => setReview(current => current ? ({ ...current, works: current.works.filter(item => item.id !== work.id) }) : current)}><Trash2 className="h-4 w-4"/></button></li>)}</ul> : <p className="mt-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">No public publications were found. You can still complete onboarding.</p>}</div>
       </>}<div className="flex flex-col gap-2 border-t pt-5 sm:flex-row"><Button className="min-h-11" disabled={busy || !connected} onClick={() => void confirmReview()}>Confirm and continue <ArrowRight className="ml-2 h-4 w-4"/></Button><Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void connect()}>Reconnect ORCID</Button><Button variant="ghost" className="min-h-11" disabled={busy} onClick={() => void cancelConnection()}>Cancel connection</Button></div></section> :
-      <section className="scholarivo-onboarding-card mx-auto mt-7 max-w-2xl space-y-6 rounded-3xl border border-blue-100 bg-white p-6 shadow-sm sm:p-9"><div><h2 className="font-serif text-2xl font-bold">Research profiles</h2><p className="mt-2 text-sm text-slate-600">Google Scholar is required for new Scholarivo profiles. Scopus remains optional. These links do not sync citation counts during onboarding.</p></div><div><Label htmlFor="finish-gs">Google Scholar profile URL *</Label><Input id="finish-gs" type="url" required aria-required="true" className="mt-2 min-h-11" value={googleScholar} onChange={event => setGoogleScholar(event.target.value)} placeholder="https://scholar.google.com/citations?user=…"/><p className="mt-1 text-xs text-slate-500">Required. Paste the address of your Google Scholar citations profile.</p><a className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline" href={EXTERNAL_RESEARCH_IDENTITY_URLS.googleScholarProfiles} target="_blank" rel="noopener noreferrer">Open Google Scholar <ExternalLink className="h-4 w-4"/></a><ol className="list-decimal pl-5 text-sm leading-6 text-slate-600"><li>Open your Google Scholar profile.</li><li>Copy the profile-page address.</li><li>Return to Scholarivo and paste it here.</li></ol></div><div><Label htmlFor="finish-scopus">Scopus Author ID or author-profile URL (Optional)</Label><Input id="finish-scopus" className="mt-2 min-h-11" value={scopus} onChange={event => setScopus(event.target.value)} placeholder="Author ID or https://www.scopus.com/authid/detail.uri?authorId=…"/><p className="mt-1 text-xs text-slate-500">Format is checked only; Scholarivo does not call Scopus APIs during onboarding.</p></div><Button className="min-h-11 w-full sm:w-auto" disabled={busy || !googleScholar.trim()} onClick={() => void finish()}>Complete setup</Button></section>}
+      <section className="scholarivo-onboarding-card mx-auto mt-7 max-w-2xl space-y-6 rounded-3xl border border-blue-100 bg-white p-6 shadow-sm sm:p-9">
+        <div><h2 className="font-serif text-2xl font-bold">Research profiles</h2><p className="mt-2 text-sm text-slate-600">Google Scholar is required for new Scholarivo profiles. Scopus remains optional. These links do not sync citation counts during onboarding.</p></div>
+        <div>
+          <Label htmlFor="finish-gs">Google Scholar Profile URL <span className="text-red-600" aria-hidden="true">*</span><span className="sr-only"> (required)</span></Label>
+          <Input id="finish-gs" type="url" required aria-required="true" aria-invalid={Boolean(googleScholarError)} aria-describedby="finish-gs-help finish-gs-error" className="mt-2 min-h-11" value={googleScholar} onChange={event => { setGoogleScholar(event.target.value); if (googleScholarError) setGoogleScholarError(""); }} placeholder="https://scholar.google.com/citations?user=…"/>
+          <p id="finish-gs-help" className="mt-1 text-xs text-slate-500">Add your public Google Scholar profile so Scholarivo can support citation synchronization.</p>
+          {googleScholarError && <p id="finish-gs-error" role="alert" className="mt-1 text-sm font-medium text-red-700">{googleScholarError}</p>}
+          <a className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline" href={EXTERNAL_RESEARCH_IDENTITY_URLS.googleScholarProfiles} target="_blank" rel="noopener noreferrer">Open Google Scholar <ExternalLink className="h-4 w-4"/></a>
+          <ol className="list-decimal pl-5 text-sm leading-6 text-slate-600"><li>Open your Google Scholar profile.</li><li>Copy the profile-page address.</li><li>Return to Scholarivo and paste it here.</li></ol>
+        </div>
+        <div><Label htmlFor="finish-scopus">Scopus Author ID or author-profile URL (Optional)</Label><Input id="finish-scopus" className="mt-2 min-h-11" value={scopus} onChange={event => setScopus(event.target.value)} placeholder="Author ID or https://www.scopus.com/authid/detail.uri?authorId=…"/><p className="mt-1 text-xs text-slate-500">Format is checked only; Scholarivo does not call Scopus APIs during onboarding.</p></div>
+        <Button className="min-h-11 w-full sm:w-auto" disabled={busy} onClick={() => void finish()}>Complete setup</Button>
+      </section>}
     </div>
   </main>;
 }

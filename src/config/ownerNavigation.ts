@@ -1,6 +1,6 @@
 import {
   Activity, BookOpenCheck, Bug, Database, FileCheck2, Import, LayoutDashboard, Network, RefreshCw,
-  ScrollText, Settings, SlidersHorizontal, Sparkles, Users, Wrench, type LucideIcon,
+  ScrollText, Settings, SlidersHorizontal, Sparkles, TimerReset, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 
 export type OwnerNavigationGroup = "Overview" | "Users" | "Data" | "Moderation" | "System" | "Developer";
@@ -23,6 +23,7 @@ export const ownerNavigation: OwnerNavigationItem[] = [
   { label: "Content Review", href: "/owner/content-review", icon: FileCheck2, group: "Moderation" },
   { label: "Network Management", href: "/owner/network", icon: Network, group: "Moderation" },
   { label: "System Logs", href: "/owner/logs", icon: ScrollText, group: "System" },
+  { label: "ScholarSync Control", href: "/owner/scholarsync-control", icon: TimerReset, group: "System" },
   { label: "Platform Settings", href: "/owner/settings", icon: Settings, group: "System" },
   { label: "Browser Data Migration", href: "/owner/data-migration", icon: Import, group: "System" },
   { label: "Developer Tools", href: "/owner/developer-tools", icon: Wrench, group: "Developer" },

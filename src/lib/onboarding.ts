@@ -1,10 +1,11 @@
 import type { ScholarivoRole } from "@/context/CurrentUserContext";
+import { configuredOrcidBaseUrl } from "./orcidProfileUrl.ts";
 
 export const ONBOARDING_ROUTE = "/onboarding";
 
 export const EXTERNAL_RESEARCH_IDENTITY_URLS = {
   googleScholarProfiles: "https://scholar.google.com/citations",
-  orcidRegistration: "https://orcid.org/register",
+  orcidRegistration: `${configuredOrcidBaseUrl()}/register`,
 } as const;
 
 export interface OrcidWorkPreview {

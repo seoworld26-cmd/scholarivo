@@ -385,6 +385,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const date = new Date(data.exportedAt || data.extractedAt || new Date());
     document.getElementById("sum-time").textContent = "Extracted: " + date.toLocaleTimeString() + " " + date.toLocaleDateString();
     
+    // Google Scholar extraction is reliable when the scanner returned its
+    // canonical row list. Scopus applies its additional metric sanity checks.
+    // Keep this in the outer scope because the shared diagnostics below also
+    // render for Google Scholar.
+    let profileMetricsReliable = true;
+
     // Check validation and warnings
     if (isScopusData) {
       const citations = profile.scopusTotalCitations;
@@ -392,7 +398,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const docsVal = profile.scopusDocuments;
       const authorId = profile.scopusAuthorId;
       
-      const profileMetricsReliable = !!(
+      profileMetricsReliable = !!(
         profile.name &&
         authorId &&
         citations !== null && citations !== undefined && citations !== authorId &&

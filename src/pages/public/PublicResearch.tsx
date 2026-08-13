@@ -8,6 +8,7 @@ import { usePublicationQuality } from "@/components/journal-quality/usePublicati
 import { getPublishedPublications } from "@/lib/publicPublicationSelectors";
 import { usePlatformDesign } from "@/context/PlatformDesignContext";
 import { getCardAnimationClass, getCardDesignStyle } from "@/lib/platformDesignSettings";
+import { resolveGoogleScholarSyncStatus } from "@/lib/googleScholarSyncStatus";
 import {
   AreaChart,
   Area,
@@ -22,17 +23,6 @@ import {
   ResponsiveContainer,
   Legend
 } from "recharts";
-
-const formatSyncDateFull = (dateStr?: string | null) => {
-  if (!dateStr) return "";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return "";
-  const day = d.getDate();
-  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const month = months[d.getMonth()];
-  const year = d.getFullYear();
-  return `${day} ${month} ${year}`;
-};
 
 export function PublicResearch() {
   const { researchMetrics, scholarProfile, citationGrowthGS, citationGrowthScopus, publications } = useScholarData();
@@ -142,11 +132,11 @@ export function PublicResearch() {
   };
 
   // Google Scholar sync logs from localStorage
-  const lastGsSyncAt = localStorage.getItem("scholarivo_last_gs_sync_at");
-  const nextGsSyncAvailableAt = localStorage.getItem("scholarivo_next_gs_sync_available_at");
-  
-  const lastSyncFormatted = formatSyncDateFull(lastGsSyncAt);
-  const nextSyncFormatted = formatSyncDateFull(nextGsSyncAvailableAt);
+  const googleScholarSync = resolveGoogleScholarSyncStatus({
+    profileUrl: scholarProfile.googleScholar,
+    status: researchMetrics.googleScholarSyncStatus,
+    lastSyncedAt: researchMetrics.lastGoogleScholarSyncAt,
+  });
 
   // Core Research Impact Cards
   const coreImpactCards = [
@@ -162,7 +152,7 @@ export function PublicResearch() {
       settingKey: "googleScholarCitations", label: metricsDesign.metricLabels.googleScholarCitations,
       value: getGSCitations(), 
       icon: <TrendingUp className="h-4 w-4" />, 
-      description: "Synced from Scholarivo SyncLens", 
+      description: googleScholarSync.message,
       iconClassName: "bg-blue-50 text-blue-600 border border-blue-100",
       className: metricCardClass
     },
@@ -170,7 +160,7 @@ export function PublicResearch() {
       settingKey: "googleScholarHIndex", label: metricsDesign.metricLabels.googleScholarHIndex,
       value: getGSHIndex(), 
       icon: <BarChart2 className="h-4 w-4" />, 
-      description: "Synced from Scholarivo SyncLens", 
+      description: googleScholarSync.message,
       iconClassName: "bg-violet-50 text-violet-600 border border-violet-100",
       className: metricCardClass
     },
@@ -178,7 +168,7 @@ export function PublicResearch() {
       settingKey: "googleScholarI10Index", label: metricsDesign.metricLabels.googleScholarI10Index,
       value: getGSI10Index(), 
       icon: <BarChart2 className="h-4 w-4" />, 
-      description: "Synced from Scholarivo SyncLens", 
+      description: googleScholarSync.message,
       iconClassName: "bg-teal-50 text-teal-600 border border-teal-100",
       className: metricCardClass
     },
@@ -402,10 +392,9 @@ export function PublicResearch() {
             <StatCard key={s.settingKey} {...configuredCard(s, "core")} delay={i * 40} />
           ))}
         </div>
-        {(lastSyncFormatted || nextSyncFormatted) && (
+        {googleScholarSync.state === "synced" && (
           <div className="mt-3 flex flex-wrap gap-x-4 text-xs text-muted-foreground/80 font-medium">
-            {lastSyncFormatted && <span>Last Google Scholar sync: {lastSyncFormatted}</span>}
-            {nextSyncFormatted && <span>Next sync available: {nextSyncFormatted}</span>}
+            <span>{googleScholarSync.message}</span>
           </div>
         )}
       </div>}

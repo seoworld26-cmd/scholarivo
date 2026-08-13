@@ -1,25 +1,52 @@
 // Scholarivo SyncLens app_receiver.js content script
-window.addEventListener("load", () => {
-  if (window.location.search.includes("synclens=1")) {
+const startScholarSyncHandshake = () => {
+  if (!window.location.search.includes("synclens=1")) return;
+
+  let completed = false;
+  let attempts = 0;
+  let retryTimer;
+
+  const cleanup = () => {
+    if (retryTimer) window.clearTimeout(retryTimer);
+    window.removeEventListener("message", receiveSession);
+  };
+
+  const requestSession = () => {
+    if (completed || attempts >= 5) return;
+    attempts += 1;
+    window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_REQUEST" }, window.location.origin);
+    retryTimer = window.setTimeout(requestSession, 2000);
+  };
+
+  const receiveSession = (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    if (event.data?.type === "SCHOLARIVO_SYNCLENS_SESSION_ERROR") {
+      completed = true;
+      cleanup();
+      return;
+    }
+    if (event.data?.type !== "SCHOLARIVO_SYNCLENS_SESSION_READY" || completed) return;
+    completed = true;
+    cleanup();
     chrome.storage.local.get("pending_synclens_data", (result) => {
-      if (result && result.pending_synclens_data) {
-        const payload = result.pending_synclens_data;
-        const payloadStr = JSON.stringify(payload);
-        
-        // Write to page's localStorage as a robust fallback
-        window.localStorage.setItem("scholarivo_pending_synclens_import", payloadStr);
-
-        // Emit postMessage event
-        window.postMessage({
-          type: "SCHOLARIVO_SYNCLENS_DATA",
-          payload: payload
-        }, "*");
-
-        console.log("Scholarivo SyncLens: Scanned payload injected successfully via postMessage and localStorage.");
-        
-        // Clean up pending data from extension storage
-        chrome.storage.local.remove("pending_synclens_data");
-      }
+      if (!result?.pending_synclens_data) return;
+      window.postMessage({
+        type: "SCHOLARIVO_SYNCLENS_DATA",
+        payload: result.pending_synclens_data,
+        session: event.data.session,
+      }, window.location.origin);
+      chrome.storage.local.remove("pending_synclens_data");
     });
-  }
-});
+  };
+
+  window.addEventListener("message", receiveSession);
+  requestSession();
+};
+
+// document_idle content scripts may run either before or after the page load
+// event. Start immediately when load has already completed.
+if (document.readyState === "complete") {
+  startScholarSyncHandshake();
+} else {
+  window.addEventListener("load", startScholarSyncHandshake, { once: true });
+}

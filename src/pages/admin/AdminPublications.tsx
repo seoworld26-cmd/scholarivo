@@ -47,6 +47,7 @@ import { useAuthentication } from "@/context/CurrentUserContext";
 import { syncOrcidPublications, type OrcidSyncResult } from "@/lib/supabaseOnboardingRepository";
 import { OrcidSyncStatusPopover } from "@/components/publications/OrcidSyncStatusPopover";
 import { derivePublicationEnrichmentStatus } from "@/lib/publicationEnrichmentStatus";
+import { setOwnPublicationPublicVisibility } from "@/lib/supabaseScholarRepository";
 
 const getRelativeTimeString = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -1069,8 +1070,19 @@ export function AdminPublications() {
     setPubs(pubs.map((p) => (p.id === id ? { ...p, featured: !p.featured } : p)));
   };
 
-  const toggleVisibility = (id: number) => {
-    setPubs(pubs.map((p) => (p.id === id ? { ...p, showOnHomepage: !p.showOnHomepage } : p)));
+  const toggleVisibility = async (id: number) => {
+    const publication = pubs.find(p => p.id === id);
+    if (!publication) return;
+    const makePublic = publication.showOnHomepage !== true;
+    try {
+      const saved = await setOwnPublicationPublicVisibility(
+        String(authentication.scholarId || ""), String(publication.canonicalRecordId || ""), publication, makePublic,
+      );
+      setPubs(current => current.map(item => item.id === id ? saved : item));
+      toast({ title: makePublic ? "Publication published" : "Publication hidden" });
+    } catch (error) {
+      sonnerToast.error(error instanceof Error ? error.message : "Publication visibility could not be saved.");
+    }
   };
 
   const addKeyword = () => {

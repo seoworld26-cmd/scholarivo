@@ -17,6 +17,13 @@ The callback is the Edge Function itself. It consumes the authorization code ser
 - `ORCID_REDIRECT_URI`: the exact callback above.
 - `ORCID_BASE_URL`: `https://sandbox.orcid.org`.
 - `ORCID_API_BASE_URL`: `https://pub.sandbox.orcid.org/v3.0`.
+
+Set the matching non-secret frontend build variable so every clickable ORCID profile link uses the same environment:
+
+- `VITE_ORCID_BASE_URL`: `https://sandbox.orcid.org` for Sandbox builds.
+- `VITE_ORCID_BASE_URL`: `https://orcid.org` for production builds.
+
+This value is a public origin, not an ORCID credential. Keep client IDs, client secrets, and access tokens server-side.
 - `APP_URL`: Scholarivo frontend origin, for example `http://localhost:5173` locally.
 - `ORCID_DAILY_SYNC_ENABLED`: keep `false` until one reviewed platform scheduler is intentionally enabled.
 

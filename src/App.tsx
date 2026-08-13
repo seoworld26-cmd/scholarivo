@@ -54,6 +54,7 @@ import { OwnerPlatformDesignSettings } from "@/pages/owner/OwnerPlatformDesignSe
 import { OwnerScholarNetworkSettings } from "@/pages/owner/OwnerScholarNetworkSettings";
 import { OwnerBrowserMigration } from "@/pages/owner/OwnerBrowserMigration";
 import { OwnerOrcidSync } from "@/pages/owner/OwnerOrcidSync";
+import { OwnerScholarSyncSettings } from "@/pages/owner/OwnerScholarSyncSettings";
 import { PublicationQualityColourStyles } from "@/lib/publicationQualityColours";
 import { PublicRouteErrorBoundary } from "@/components/publications/PublicRouteErrorBoundary";
 import { usePlatformDesign, usePublicDesignStyle } from "@/context/PlatformDesignContext";
@@ -250,6 +251,7 @@ export function App() {
           <Route path="network" element={<OwnerScholarNetworkSettings />} />
           <Route path="data-migration" element={<OwnerBrowserMigration />} />
           <Route path="logs" element={<OwnerLogs />} />
+          <Route path="scholarsync-control" element={<OwnerScholarSyncSettings />} />
           <Route path="settings" element={<OwnerPlatformDesignSettings />} />
           <Route path="settings/publication-quality-colours" element={<Navigate to="/owner/settings?tab=publication-quality&section=colours" replace />} />
           <Route path="settings/publication-quality-resolution" element={<Navigate to="/owner/settings?tab=publication-quality&section=resolution" replace />} />

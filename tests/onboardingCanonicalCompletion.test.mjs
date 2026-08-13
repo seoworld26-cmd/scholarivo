@@ -39,7 +39,8 @@ test("identity upserts repair onboarding rows but preserve manually edited canon
 });
 
 test("Google Scholar is mandatory for incomplete onboarding at UI, repository, and transaction boundaries", () => {
-  assert.match(page, /Google Scholar profile URL \*/);
+  assert.match(page, /Google Scholar Profile URL/);
+  assert.match(page, /Add a valid Google Scholar profile URL to continue\./);
   assert.match(page, /required aria-required="true"/);
   assert.match(page, /const gs = validateGoogleScholarProfileUrl\(googleScholar\)/);
   assert.match(repository, /googleScholar: GoogleScholarProfileIdentity;/);
@@ -90,7 +91,7 @@ test("public profile resolves the same canonical affiliations, interests, and id
   assert.match(publicRepository, /researchAreas: array\(canonical\.researchAreas\)/);
   assert.match(publicRepository, /experience: array\(canonical\.affiliations\)/);
   assert.match(publicRepository, /googleScholar: String\(canonical\.googleScholar/);
-  assert.match(publicRepository, /orcid: String\(canonical\.orcid/);
+  assert.match(publicRepository, /orcid: configuredOrcidProfileUrl\(String\(canonical\.orcid/);
 });
 
 test("existing completed users without Google Scholar remain accessible", () => {
