@@ -105,7 +105,9 @@ const getAllByIndex = async <T>(storeName: string, indexName: string, value: IDB
 export function normalizeJournalTitle(value: unknown) {
   const unicode = String(value ?? "").normalize("NFKC").replace(/&amp;|&#0*38;|&#x0*26;/gi, "&");
   const withoutTrailingAcronym = unicode.replace(/\s*\(([\p{L}\p{N}]{2,10})\)\s*$/u, (full, acronym: string, offset: number, source: string) => {
-    const initials = source.slice(0, offset).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(word => word[0]).join("");
+    const initials = source.slice(0, offset).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+      .filter(word => !["a", "an", "and", "for", "in", "of", "on", "the", "to"].includes(word.toLocaleLowerCase()))
+      .map(word => word[0]).join("");
     return initials.toLocaleLowerCase() === acronym.toLocaleLowerCase() ? "" : full;
   });
   const decoded = withoutTrailingAcronym.toLowerCase().replace(/\b(?:and)\b|&/g, " and ");
@@ -206,7 +208,7 @@ export function resolvePublicationScopusStatus(publication: any, canonicalJourna
   const evidence = new Set<ScopusEvidence>();
   const importedFrom = String(publication?.sourceImportedFrom ?? "").toLowerCase();
   const eid = String(publication?.scopusEid ?? "").trim();
-  if (importedFrom.includes("scopus") && (importedFrom.includes("profile") || importedFrom.includes("csv"))) evidence.add("scopus_profile_import");
+  if (publication?.scopusProfileVerified === true || (importedFrom.includes("scopus") && (importedFrom.includes("profile") || importedFrom.includes("csv")))) evidence.add("scopus_profile_import");
   if (/^2-s2\.0-\d+$/i.test(eid)) evidence.add("scopus_eid");
   if (publication?.scopusSourceListMatch === true || asRecords(canonicalJournal?.classifications).some(item => item.sourceType === "scopus" && ["verified", "owner_verified"].includes(String(item.verificationStatus)))) evidence.add("scopus_source_list_match");
   if (publication?.scopusCanonicalJournalMatch === true) evidence.add("canonical_journal_match");
@@ -244,22 +246,26 @@ export function resolvePublicationAbsStatus(_publication: any, canonicalJournal?
 }
 
 export function resolvePublicationQualityBadges(publication: any, canonicalJournal?: CanonicalJournal, options: PublicationQualityResolverOptions = {}): PublicationQualityResolution {
+  const rawPublicationType = String(publication?.publicationType ?? publication?.documentType ?? publication?.type ?? "").trim().toLowerCase();
+  const journalQualityApplicable = !rawPublicationType || rawPublicationType === "other" || /(article|journal|review)/.test(rawPublicationType);
+  const eligibleCanonicalJournal = journalQualityApplicable ? canonicalJournal : undefined;
   const persistedQuality = publication?.journalQuality && typeof publication.journalQuality === "object" ? publication.journalQuality : undefined;
-  const sjr = resolvePublicationSjrQuality(publication, canonicalJournal, options);
-  const persistedQuartile = asQuartile(persistedQuality?.quartile);
+  const persistedStatus = String(persistedQuality?.status ?? "").toUpperCase();
+  const sjr = resolvePublicationSjrQuality(publication, eligibleCanonicalJournal, options);
+  const persistedQuartile = journalQualityApplicable ? asQuartile(persistedQuality?.quartile) : undefined;
   const quartile = sjr.displayedSjr.quartile || persistedQuartile;
-  const scopus = resolvePublicationScopusStatus(publication, canonicalJournal);
-  const wos = resolvePublicationWosStatus(publication, canonicalJournal);
-  const abdc = resolvePublicationAbdcStatus(publication, canonicalJournal);
-  const abs = resolvePublicationAbsStatus(publication, canonicalJournal);
+  const scopus = resolvePublicationScopusStatus(publication, eligibleCanonicalJournal);
+  const wos = resolvePublicationWosStatus(publication, eligibleCanonicalJournal);
+  const abdc = resolvePublicationAbdcStatus(publication, eligibleCanonicalJournal);
+  const abs = resolvePublicationAbsStatus(publication, eligibleCanonicalJournal);
   const oaText = String(publication.openAccessType ?? publication.openAccessStatus ?? publication.oaStatus ?? publication.openAccess ?? "").toLowerCase();
   const openAccessType = oaText.includes("gold") ? "gold" : oaText.includes("green") ? "green" : undefined;
-  const journalExpected = Boolean(publication.journal || publication.sourceTitle || publication.issn || publication.eissn);
+  const journalExpected = journalQualityApplicable && Boolean(publication.journal || publication.sourceTitle || publication.issn || publication.eissn);
   return {
     publicationId: publication.id,
-    canonicalJournalId: canonicalJournal?.id || publication.canonicalJournalId || persistedQuality?.canonicalJournalId,
-    scopus: canonicalJournal ? scopus.verified : persistedQuality?.scopusIndexed === true,
-    scopusStatus: canonicalJournal ? scopus.status : persistedQuality?.scopusIndexed === true ? "verified" : scopus.status,
+    canonicalJournalId: eligibleCanonicalJournal?.id || (journalQualityApplicable ? publication.canonicalJournalId || persistedQuality?.canonicalJournalId : undefined),
+    scopus: eligibleCanonicalJournal ? scopus.verified : journalQualityApplicable && persistedQuality?.scopusIndexed === true,
+    scopusStatus: eligibleCanonicalJournal ? scopus.status : journalQualityApplicable && persistedQuality?.scopusIndexed === true ? "verified" : scopus.status,
     scopusEvidence: scopus.evidence,
     scopusEvidenceLevel: scopus.evidenceLevel,
     quartile,
@@ -279,7 +285,7 @@ export function resolvePublicationQualityBadges(publication: any, canonicalJourn
     peerReviewed: publication.peerReviewed === true || String(publication.reviewStatus || "").toLowerCase() === "peer reviewed",
     openAccess: publication.openAccess === true || Boolean(oaText),
     openAccessType,
-    unresolved: journalExpected && !canonicalJournal && !persistedQuality,
+    unresolved: journalExpected && !eligibleCanonicalJournal && (!persistedQuality || ["NO REGISTRY MATCH", "UNRESOLVED"].includes(persistedStatus)),
   };
 }
 

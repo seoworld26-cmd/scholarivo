@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpenCheck, Bug, Database, FileCheck2, Import, LayoutDashboard, Network, RefreshCw,
+  Activity, BookOpenCheck, Bug, Database, FileCheck2, Import, LayoutDashboard, Network, RefreshCw, UserRoundCog,
   ScrollText, Settings, SlidersHorizontal, Sparkles, TimerReset, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +25,7 @@ export const ownerNavigation: OwnerNavigationItem[] = [
   { label: "System Logs", href: "/owner/logs", icon: ScrollText, group: "System" },
   { label: "ScholarSync Control", href: "/owner/scholarsync-control", icon: TimerReset, group: "System" },
   { label: "Platform Settings", href: "/owner/settings", icon: Settings, group: "System" },
+  { label: "New Scholar Defaults", href: "/owner/settings/new-scholar-defaults", icon: UserRoundCog, group: "System" },
   { label: "Browser Data Migration", href: "/owner/data-migration", icon: Import, group: "System" },
   { label: "Developer Tools", href: "/owner/developer-tools", icon: Wrench, group: "Developer" },
   { label: "Dataset Debugger", href: "/owner/developer-tools/dataset-debugger", icon: Bug, group: "Developer" },

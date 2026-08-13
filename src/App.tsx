@@ -51,6 +51,7 @@ import {
 import { OwnerWosVerification } from "@/pages/owner/OwnerWosVerification";
 import { OwnerJournalMatchReview } from "@/pages/owner/OwnerJournalMatchReview";
 import { OwnerPlatformDesignSettings } from "@/pages/owner/OwnerPlatformDesignSettings";
+import { OwnerNewScholarDefaults } from "@/pages/owner/OwnerNewScholarDefaults";
 import { OwnerScholarNetworkSettings } from "@/pages/owner/OwnerScholarNetworkSettings";
 import { OwnerBrowserMigration } from "@/pages/owner/OwnerBrowserMigration";
 import { OwnerOrcidSync } from "@/pages/owner/OwnerOrcidSync";
@@ -253,6 +254,7 @@ export function App() {
           <Route path="logs" element={<OwnerLogs />} />
           <Route path="scholarsync-control" element={<OwnerScholarSyncSettings />} />
           <Route path="settings" element={<OwnerPlatformDesignSettings />} />
+          <Route path="settings/new-scholar-defaults" element={<OwnerNewScholarDefaults />} />
           <Route path="settings/publication-quality-colours" element={<Navigate to="/owner/settings?tab=publication-quality&section=colours" replace />} />
           <Route path="settings/publication-quality-resolution" element={<Navigate to="/owner/settings?tab=publication-quality&section=resolution" replace />} />
           <Route path="settings/diagnostics" element={<Navigate to="/owner/settings?tab=diagnostics" replace />} />

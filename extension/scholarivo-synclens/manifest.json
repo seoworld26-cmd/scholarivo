@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Scholarivo SyncLens",
-  "version": "0.1.1",
-  "description": "Google Scholar citation helper for Scholarivo",
+  "version": "0.1.2",
+  "description": "Secure Google Scholar and Scopus citation helper for Scholarivo",
   "permissions": ["activeTab", "storage", "tabs"],
   "host_permissions": [
     "https://scholar.google.com/citations*",

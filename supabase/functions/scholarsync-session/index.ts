@@ -8,9 +8,11 @@ Deno.serve(async request => {
   const user = await authenticatedUser(request);
   if (!user) return json({ error: "authentication_required" }, 401);
   let action = "create";
+  let provider: "google_scholar" | "scopus" = "google_scholar";
   try {
     const body = await request.json();
     action = body?.action === "status" ? "status" : "create";
+    provider = body?.provider === "scopus" ? "scopus" : "google_scholar";
   } catch { /* empty legacy request remains create */ }
 
   const admin = serviceClient();
@@ -21,13 +23,15 @@ Deno.serve(async request => {
   }
   const { data: identity } = await admin.from("scholar_research_identities")
     .select("external_id,connected").eq("scholar_id", profile.id)
-    .eq("provider", "google_scholar").maybeSingle();
-  if (!identity?.connected || !/^[A-Za-z0-9_-]{6,64}$/.test(identity.external_id || "")) {
-    return json({ error: "google_scholar_profile_required" }, 409);
+    .eq("provider", provider).maybeSingle();
+  const validIdentity = provider === "scopus" ? /^\d{8,12}$/.test(identity?.external_id || "")
+    : /^[A-Za-z0-9_-]{6,64}$/.test(identity?.external_id || "");
+  if (!identity?.connected || !validIdentity) {
+    return json({ error: provider === "scopus" ? "scopus_profile_required" : "google_scholar_profile_required" }, 409);
   }
 
   const [{ data: metricSummary }, { data: settingRow }] = await Promise.all([
-    admin.from("scholar_metric_summaries").select("google_scholar_next_sync_at").eq("scholar_id", profile.id).maybeSingle(),
+    admin.from("scholar_metric_summaries").select("google_scholar_next_sync_at,scopus_next_sync_at").eq("scholar_id", profile.id).maybeSingle(),
     admin.from("platform_settings").select("value_json").eq("key", "scholarsync").maybeSingle(),
   ]);
   const setting = settingRow?.value_json && typeof settingRow.value_json === "object"
@@ -40,7 +44,7 @@ Deno.serve(async request => {
   let localApplication = false;
   try { localApplication = new URL(Deno.env.get("APP_URL") || "").hostname === "localhost"; } catch { /* fail closed */ }
   const bypassCooldown = configuredBypass && localApplication;
-  const nextSyncAt = metricSummary?.google_scholar_next_sync_at;
+  const nextSyncAt = provider === "scopus" ? metricSummary?.scopus_next_sync_at : metricSummary?.google_scholar_next_sync_at;
   const cooldownActive = !bypassCooldown && cooldownEnabled && cooldownHours > 0
     && Boolean(nextSyncAt) && Date.parse(nextSyncAt) > Date.now();
   if (action === "status") {
@@ -61,11 +65,15 @@ Deno.serve(async request => {
     scholar_id: profile.id,
     challenge_hash: await sha256(challenge),
     google_scholar_user_id: identity.external_id,
+    provider,
+    external_id: identity.external_id,
     expires_at: expiresAt,
   }).select("id").single();
   if (error || !session) {
     console.error("scholarsync_session_failed", { operation: "create_session", code: error?.code, message: error?.message, details: error?.details, hint: error?.hint });
     return json({ error: "scholarsync_unavailable" }, 503);
   }
-  return json({ sessionId: session.id, challenge, expiresAt, googleScholarUserId: identity.external_id });
+  return json({ sessionId: session.id, challenge, expiresAt, provider, externalId: identity.external_id,
+    googleScholarUserId: provider === "google_scholar" ? identity.external_id : undefined,
+    scopusAuthorId: provider === "scopus" ? identity.external_id : undefined });
 });

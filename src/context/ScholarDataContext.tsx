@@ -62,6 +62,12 @@ export interface ResearchMetrics {
   i10Index: number;
   scopusTotalCitations?: number;
   scopusHIndex?: number;
+  scopusDocuments?: number;
+  lastScopusSyncAt?: string;
+  nextScopusSyncAt?: string;
+  scopusSyncStatus?: "ready" | "synced" | "error";
+  scopusSyncSource?: string;
+  scopusSyncError?: string;
   ongoingProjects: number;
   completedProjects: number;
   studentsSupervised: number;
@@ -698,6 +704,14 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         googleScholarSyncStatus: metricResult.data?.google_scholar_sync_status || undefined,
         googleScholarSyncSource: metricResult.data?.google_scholar_sync_source || undefined,
         googleScholarSyncError: metricResult.data?.google_scholar_sync_error || undefined,
+        scopusTotalCitations: metricResult.data?.scopus_citation_count ?? metricPayload.scopusTotalCitations,
+        scopusHIndex: metricResult.data?.scopus_h_index ?? metricPayload.scopusHIndex,
+        scopusDocuments: metricResult.data?.scopus_document_count ?? metricPayload.scopusDocuments,
+        lastScopusSyncAt: metricResult.data?.scopus_last_synced_at || undefined,
+        nextScopusSyncAt: metricResult.data?.scopus_next_sync_at || undefined,
+        scopusSyncStatus: metricResult.data?.scopus_sync_status || undefined,
+        scopusSyncSource: metricResult.data?.scopus_sync_source || undefined,
+        scopusSyncError: metricResult.data?.scopus_sync_error || undefined,
       } as ResearchMetrics;
       const displayName = String(profile.display_name || authentication.user.name || "Scholar");
       const identityBase = createPublicScholarIdentity(
@@ -780,14 +794,14 @@ export function ScholarDataProvider({ children }: { children: React.ReactNode })
         publicationNameVariants: [],
       });
       setResearchMetrics(metrics);
-      setPublications(contentRows.filter(row => row.content_type === "publication").map(row => ({
+      setPublicationsState(backfillPublicationSequenceNumbers(contentRows.filter(row => row.content_type === "publication").map(row => ({
         ...row.payload,
         canonicalRecordId: row.id,
         visibility: row.visibility === "public" ? "public" : "private",
         status: row.publication_status === "published" ? "Published" : "Draft",
         showOnHomepage: row.visibility === "public" && row.publication_status === "published",
         hidden: row.visibility !== "public" || row.publication_status !== "published",
-      })));
+      }))));
       setProjects(contentRows.filter(row => row.content_type === "project").map(row => row.payload));
       setInnovations([]);
       setTeachingCourses([]);

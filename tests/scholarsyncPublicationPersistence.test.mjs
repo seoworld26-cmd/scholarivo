@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { normalizeScholarDoi, normalizeScholarSyncPublications } from "../supabase/functions/_shared/scholarSync.ts";
+import { normalizeScholarDoi, normalizeScholarPublicationType, normalizeScholarSyncPublications } from "../supabase/functions/_shared/scholarSync.ts";
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = read("supabase/migrations/202608100001_fix_scholarsync_publication_transaction.sql");
+const qualityRepairMigration = read("supabase/migrations/202608130003_fix_scholar_publication_numbering_quality.sql");
 const submit = read("supabase/functions/scholarsync-submit/index.ts");
 const session = read("supabase/functions/scholarsync-session/index.ts");
 const repository = read("src/lib/scholarSyncRepository.ts");
@@ -28,6 +29,24 @@ test("15-publication SyncLens payload is bounded and preserved for canonical per
   assert.match(submit, /p_publications: publications/);
   assert.match(migration, /for v_item in select value from jsonb_array_elements\(p_publications\)/);
   assert.match(migration, /insert into public\.scholar_content_records/);
+});
+
+test("ScholarSync preserves deterministic publication type through canonical persistence", () => {
+  const normalized = normalizeScholarSyncPublications([
+    { ...rabiaPublications[0], publicationType: "Review" },
+    { ...rabiaPublications[1], googleScholarUrl: "https://scholar.google.com/citations?view_op=view_citation&citation_for_view=Rabia:type2", documentType: "Book Chapter" },
+  ]);
+  assert.deepEqual(normalized?.map(item => item.publicationType), ["Journal Article", "Book Chapter"]);
+  assert.equal(normalizeScholarPublicationType("Conference Proceeding"), "Conference Paper");
+  assert.match(qualityRepairMigration, /'publicationType', v_publication_type/);
+  assert.match(qualityRepairMigration, /normalize_canonical_publication_type/);
+});
+
+test("automatic quality enrichment excludes explicit non-journal publication types", () => {
+  const automaticMigration = read("supabase/migrations/202608130002_centralize_new_scholar_defaults.sql");
+  assert.match(automaticMigration, /v_raw_type is not null and v_type not in \('Journal Article','Other'\)/);
+  assert.match(automaticMigration, /'status','NOT APPLICABLE'/);
+  assert.ok(automaticMigration.indexOf("normalized_title=v_normalized") < automaticMigration.indexOf("v_normalized=any(normalized_aliases)"));
 });
 
 test("aggregate metrics and publication writes share the same atomic RPC", () => {
@@ -117,7 +136,7 @@ test("admin and public pages reload publications and metrics from canonical Supa
   assert.match(context, /from\("scholar_content_records"\)[\s\S]*content_type === "publication"/);
   assert.match(context, /google_scholar_last_synced_at/);
   assert.match(publicRepository, /googleScholarTotalCitations: metrics\.citation_count/);
-  assert.match(publicRepository, /publications: array\(content\.publication\)/);
+  assert.match(publicRepository, /publications: backfillPublicationSequenceNumbers\(array\(content\.publication\)/);
   assert.match(citationSync, /setPubs\(result\.publications\)/);
 });
 

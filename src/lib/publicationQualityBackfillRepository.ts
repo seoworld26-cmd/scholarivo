@@ -7,6 +7,11 @@ export interface PublicationQualityDiagnostic {
   sjr_year_used: number | null; scopus_indexed: boolean | null; quartile: string | null; status: string; reason: string;
 }
 
+export interface UnresolvedPublicationQualityItem {
+  scholar_id: string; scholar_name: string; publication_record_id: string; publication_title: string;
+  stored_source: string; publication_type: string; status: string; reason: string;
+}
+
 const client = () => {
   if (repositoryMode !== "supabase") throw new Error("Canonical publication-quality services are unavailable.");
   const value = getSupabaseClient();
@@ -35,4 +40,10 @@ export async function diagnoseScholarPublicationQuality(scholarId: string) {
   const result = await client().rpc("diagnose_owner_scholar_publication_quality", { p_scholar_id: scholarId });
   if (result.error) throw new Error("Publication-quality diagnostics could not be loaded.");
   return (result.data || []) as PublicationQualityDiagnostic[];
+}
+
+export async function listUnresolvedPublicationQuality() {
+  const result = await client().rpc("list_owner_unresolved_publication_quality");
+  if (result.error) throw new Error("Unresolved publication-quality queue could not be loaded.");
+  return (result.data || []) as UnresolvedPublicationQualityItem[];
 }

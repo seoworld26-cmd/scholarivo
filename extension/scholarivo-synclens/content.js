@@ -399,17 +399,20 @@ const getScopusProfileName = () => {
 
 const extractScopusAuthorId = () => {
   const url = window.location.href;
-  const match = url.match(/\/pages\/authors\/(\d+)/i);
-  if (match) return match[1];
-
-  const matchParam = url.match(/[?&]authorId=(\d+)/i);
-  if (matchParam) return matchParam[1];
+  try {
+    const parsed = new URL(url);
+    const pathMatch = parsed.pathname.match(/\/pages\/authors\/(\d{8,12})/i);
+    if (pathMatch) return pathMatch[1];
+    for (const [key, value] of parsed.searchParams.entries()) {
+      if (key.toLowerCase() === "authorid" && /^\d{8,12}$/.test(value)) return value;
+    }
+  } catch { /* visible ID fallback below */ }
 
   const allElements = Array.from(document.querySelectorAll("div, span, td, th, p, li, h1, h2, h3"));
   for (const el of allElements) {
     const text = (el.textContent || "").trim();
     if (text.startsWith("Scopus ID:") || text.includes("Scopus ID")) {
-      const idMatch = text.match(/\b\d+\b/);
+      const idMatch = text.match(/\b\d{8,12}\b/);
       if (idMatch) return idMatch[0];
     }
   }
@@ -481,308 +484,57 @@ const isElementVisible = (el) => {
   return true;
 };
 
-const findHIndexLabels = () => {
+const parseScopusMetricText = (text, metric) => {
+  const value = normaliseScopusText(String(text || "").replace(/,/g, ""));
+  if (!value) return null;
+  const patterns = metric === "citations"
+    ? [/(\d+)\s+citations\s+by\b/i, /\bcitations\s*[:\-]?\s*(\d+)\b/i, /\btotal citations\s*[:\-]?\s*(\d+)\b/i]
+    : metric === "hIndex"
+      ? [/\b(\d+)\s+h[\s-]*index\b/i, /\bh[\s-]*index\s*[:\-]?\s*(\d+)\b/i]
+      : [/\bdocuments\s*\(\s*(\d+)\s*\)/i, /\b(\d+)\s+documents\b/i, /\bdocuments\s*[:\-]?\s*(\d+)\b/i];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (!match) continue;
+    if (metric === "documents" && /citations\s+by\s*$/.test(value.slice(0, match.index))) continue;
+    const parsed = Number(match[1]);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
+  }
+  return null;
+};
+
+const scopusMetricSelectors = {
+  citations: ["[data-testid='metrics-section-citations-count']", "[aria-label*='citation' i]", "[title*='citation' i]"],
+  documents: ["[data-testid='metrics-section-document-count']", "[aria-label*='document' i]", "[title*='document' i]"],
+  hIndex: ["[data-testid*='h-index' i]", "[data-testid*='hindex' i]", "[aria-label*='h-index' i]", "[title*='h-index' i]"],
+};
+
+const extractScopusMetric = (metric, scopusAuthorId) => {
   const candidates = [];
-  const allEl = Array.from(document.querySelectorAll("span, a, button, div, p, li, td, th, h1, h2, h3, h4"));
-  
-  allEl.forEach(el => {
-    if (!isElementVisible(el)) return;
-    
-    const txt = (el.textContent || "").trim();
-    const normalized = txt.toLowerCase().replace(/[\s-]/g, "");
-    if (normalized === "hindex" || normalized === "hindex:") {
-      candidates.push(el);
+  for (const selector of scopusMetricSelectors[metric]) {
+    try { candidates.push(...document.querySelectorAll(selector)); } catch { /* selector unsupported */ }
+  }
+  candidates.push(...document.querySelectorAll("span, a, button, div, p, li, td, th, h1, h2, h3, h4, h5"));
+  const seen = new Set();
+  for (const element of candidates) {
+    if (!element || seen.has(element) || !isElementVisible(element)) continue;
+    seen.add(element);
+    const own = normaliseScopusText(`${element.getAttribute?.("aria-label") || ""} ${element.getAttribute?.("title") || ""} ${element.textContent || ""}`);
+    if (own.length > 180) continue;
+    const nearby = [own, element.parentElement?.textContent, element.previousElementSibling?.textContent, element.nextElementSibling?.textContent];
+    for (const text of nearby) {
+      const parsed = parseScopusMetricText(text, metric);
+      if (isValidMetric(parsed, scopusAuthorId)) return parsed;
     }
-  });
-  
-  console.log(`[SyncLens Scopus] h-index label candidates:`, candidates.map(el => ({
-    tagName: el.tagName,
-    className: el.className,
-    text: el.textContent.trim()
-  })));
-  
-  return candidates;
+  }
+  const parsed = parseScopusMetricText(document.body?.innerText || "", metric);
+  return isValidMetric(parsed, scopusAuthorId) ? parsed : null;
 };
 
-const extractNumFromText = (txt, scopusAuthorId, totalCitations, documentsCount) => {
-  if (!txt) return null;
-  const cleanText = txt.replace(/,/g, '').trim();
-  const matches = cleanText.match(/\b\d+\b/g);
-  if (!matches) return null;
-  
-  for (const m of matches) {
-    const val = parseInt(m);
-    if (val === null || val === undefined) continue;
-    if (!Number.isFinite(val) || val < 0) continue;
-    if (String(val).length > 6) continue;
-    if (scopusAuthorId && String(val) === String(scopusAuthorId)) continue;
-    if (totalCitations !== null && val > totalCitations) continue;
-    
-    return val;
-  }
-  return null;
-};
-
-const extractScopusHIndex = (scopusAuthorId, totalCitations, documentsCount) => {
-  const labels = findHIndexLabels();
-  
-  for (const label of labels) {
-    const selfText = label.textContent || "";
-    console.log(`[SyncLens Scopus] h-index container text: "${selfText.trim()}"`);
-    let val = extractNumFromText(selfText, scopusAuthorId, totalCitations, documentsCount);
-    if (val !== null) {
-      console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-      console.log(`[SyncLens Scopus] metric extraction method: label self text`);
-      return val;
-    }
-    
-    const prev = label.previousElementSibling;
-    if (prev) {
-      const prevText = prev.textContent || "";
-      console.log(`[SyncLens Scopus] h-index container text: "${prevText.trim()}"`);
-      val = extractNumFromText(prevText, scopusAuthorId, totalCitations, documentsCount);
-      if (val !== null) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: previousElementSibling`);
-        return val;
-      }
-    }
-    
-    const next = label.nextElementSibling;
-    if (next) {
-      const nextText = next.textContent || "";
-      console.log(`[SyncLens Scopus] h-index container text: "${nextText.trim()}"`);
-      val = extractNumFromText(nextText, scopusAuthorId, totalCitations, documentsCount);
-      if (val !== null) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: nextElementSibling`);
-        return val;
-      }
-    }
-    
-    const parent = label.parentElement;
-    if (parent) {
-      const parentText = parent.textContent || "";
-      console.log(`[SyncLens Scopus] h-index container text: "${parentText.trim()}"`);
-      val = extractNumFromText(parentText, scopusAuthorId, totalCitations, documentsCount);
-      if (val !== null) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: parent container text`);
-        return val;
-      }
-      
-      const siblings = Array.from(parent.children);
-      for (const sib of siblings) {
-        if (sib !== label && sib !== prev && sib !== next) {
-          const sibText = sib.textContent || "";
-          val = extractNumFromText(sibText, scopusAuthorId, totalCitations, documentsCount);
-          if (val !== null) {
-            console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-            console.log(`[SyncLens Scopus] metric extraction method: sibling element`);
-            return val;
-          }
-        }
-      }
-    }
-    
-    const closestCard = label.closest("[data-testid*='metric'], [class*='metric'], .card, .group, div");
-    if (closestCard) {
-      const cardText = closestCard.textContent || "";
-      console.log(`[SyncLens Scopus] h-index container text: "${cardText.trim()}"`);
-      val = extractNumFromText(cardText, scopusAuthorId, totalCitations, documentsCount);
-      if (val !== null) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: closest metrics card`);
-        return val;
-      }
-    }
-  }
-  
-  console.log(`[SyncLens Scopus] DOM relationship extraction failed, attempting robust text fallbacks...`);
-  
-  const summaryContainers = Array.from(document.querySelectorAll("[data-testid*='metric'], [class*='metric'], .author-metrics, #author-metrics, .metrics-summary, .metrics-group"));
-  
-  for (const container of summaryContainers) {
-    if (!isElementVisible(container)) continue;
-    
-    const text = (container.textContent || "").trim();
-    
-    let match = text.match(/h[\s-]*index\s*[:\-]?\s*(\d+)/i);
-    if (match) {
-      const val = parseInt(match[1]);
-      if (isValidMetric(val, scopusAuthorId) && (totalCitations === null || val <= totalCitations)) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: fallback pattern h-index X`);
-        return val;
-      }
-    }
-    
-    match = text.match(/(\d+)\s*h[\s-]*index/i);
-    if (match) {
-      const val = parseInt(match[1]);
-      if (isValidMetric(val, scopusAuthorId) && (totalCitations === null || val <= totalCitations)) {
-        console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-        console.log(`[SyncLens Scopus] metric extraction method: fallback pattern X h-index`);
-        return val;
-      }
-    }
-  }
-  
-  const bodyText = document.body.innerText || "";
-  let match = bodyText.match(/h[\s-]*index\s*[:\-]?\s*(\d+)/i);
-  if (match) {
-    const val = parseInt(match[1]);
-    if (isValidMetric(val, scopusAuthorId) && (totalCitations === null || val <= totalCitations)) {
-      console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-      console.log(`[SyncLens Scopus] metric extraction method: fallback body pattern h-index X`);
-      return val;
-    }
-  }
-  
-  match = bodyText.match(/(\d+)\s*h[\s-]*index/i);
-  if (match) {
-    const val = parseInt(match[1]);
-    if (isValidMetric(val, scopusAuthorId) && (totalCitations === null || val <= totalCitations)) {
-      console.log(`[SyncLens Scopus] h-index extracted: ${val}`);
-      console.log(`[SyncLens Scopus] metric extraction method: fallback body pattern X h-index`);
-      return val;
-    }
-  }
-  
-  console.log(`[SyncLens Scopus] h-index extracted: null`);
-  console.log(`[SyncLens Scopus] metric extraction method: Not detected`);
-  return null;
-};
-
-const extractScopusTotalCitations = (scopusAuthorId) => {
-  const allEl = Array.from(document.querySelectorAll("span, a, button, div, p, li, td, th, h1, h2, h3, h4"));
-  console.log(`[SyncLens Scopus] citation label candidates:`, allEl.filter(el => {
-    const t = (el.textContent || "").trim();
-    return /citations\s+by/i.test(t) || /cited\s+by/i.test(t);
-  }).length);
-
-  for (const el of allEl) {
-    if (!isElementVisible(el)) continue;
-    
-    const text = (el.textContent || "").trim();
-    if (/citations\s+by/i.test(text) || /cited\s+by/i.test(text)) {
-      const container = el.closest("[data-testid*='metric'], [class*='metric'], .card, .group, div");
-      if (container) {
-        console.log(`[SyncLens Scopus] profile metric container found:`, container.className || "unclassed");
-        const nums = container.textContent.replace(/,/g, '').match(/\b\d+\b/g);
-        if (nums) {
-          for (const numStr of nums) {
-            const val = parseInt(numStr);
-            if (isValidMetric(val, scopusAuthorId) && String(val).length <= 6) {
-              console.log(`[SyncLens Scopus] total citations extracted: ${val}`);
-              return val;
-            }
-          }
-        }
-      }
-      
-      const parent = el.parentElement;
-      if (parent) {
-        const nums = parent.textContent.replace(/,/g, '').match(/\b\d+\b/g);
-        if (nums) {
-          for (const numStr of nums) {
-            const val = parseInt(numStr);
-            if (isValidMetric(val, scopusAuthorId) && String(val).length <= 6) {
-              console.log(`[SyncLens Scopus] total citations extracted (parent fallback): ${val}`);
-              return val;
-            }
-          }
-        }
-      }
-    }
-  }
-  
-  const el = document.querySelector("[data-testid='metrics-section-citations-count'] span[data-testid='unclickable-count'], [data-testid='metrics-section-citations-count']");
-  if (el && isElementVisible(el)) {
-    const val = parseScopusNumber(el.textContent);
-    if (isValidMetric(val, scopusAuthorId)) {
-      console.log(`[SyncLens Scopus] total citations extracted (testid fallback): ${val}`);
-      return val;
-    }
-  }
-
-  const summaryContainers = Array.from(document.querySelectorAll("[data-testid*='metric'], [class*='metric'], .author-metrics, #author-metrics"));
-  for (const container of summaryContainers) {
-    if (!isElementVisible(container)) continue;
-    const txt = container.textContent || "";
-    const match = txt.match(/(\d+)\s+citations\b/i) || txt.match(/cited\s+by\s+(\d+)/i) || txt.match(/citations\s+by\s+(\d+)/i);
-    if (match) {
-      const val = parseInt(match[1]);
-      if (isValidMetric(val, scopusAuthorId)) {
-        console.log(`[SyncLens Scopus] total citations extracted (container regex): ${val}`);
-        return val;
-      }
-    }
-  }
-
-  console.log(`[SyncLens Scopus] total citations extracted: null`);
-  return null;
-};
-
-const extractScopusDocumentCount = (scopusAuthorId) => {
-  const allEl = Array.from(document.querySelectorAll("span, a, button, div, p, li, td, th, h1, h2, h3, h5"));
-  const labels = allEl.filter(el => (el.textContent || "").trim() === "Documents" && isElementVisible(el));
-  console.log(`[SyncLens Scopus] documents label candidates:`, labels.length);
-
-  for (const label of labels) {
-    const container = label.closest("[data-testid*='metric'], [class*='metric'], .card, .group, div");
-    if (container) {
-      const nums = container.textContent.replace(/,/g, '').match(/\b\d+\b/g);
-      if (nums) {
-        for (const numStr of nums) {
-          const val = parseInt(numStr);
-          if (isValidMetric(val, scopusAuthorId) && String(val).length <= 5) {
-            console.log(`[SyncLens Scopus] documents extracted: ${val}`);
-            return val;
-          }
-        }
-      }
-    }
-    
-    const parent = label.parentElement;
-    if (parent) {
-      const nums = parent.textContent.replace(/,/g, '').match(/\b\d+\b/g);
-      if (nums) {
-        for (const numStr of nums) {
-          const val = parseInt(numStr);
-          if (isValidMetric(val, scopusAuthorId) && String(val).length <= 5) {
-            console.log(`[SyncLens Scopus] documents extracted (parent fallback): ${val}`);
-            return val;
-          }
-        }
-      }
-    }
-  }
-
-  for (const el of allEl) {
-    if (!isElementVisible(el)) continue;
-    const text = (el.textContent || "").trim();
-    const match = text.match(/Documents\s*\(\s*(\d+)\s*\)/i);
-    if (match) {
-      const val = parseInt(match[1]);
-      if (isValidMetric(val, scopusAuthorId)) {
-        console.log(`[SyncLens Scopus] documents extracted (tab text fallback): ${val}`);
-        return val;
-      }
-    }
-  }
-
-  const el = document.querySelector("[data-testid='metrics-section-document-count'] span[data-testid='unclickable-count'], [data-testid='metrics-section-document-count']");
-  if (el && isElementVisible(el)) {
-    const val = parseScopusNumber(el.textContent);
-    if (isValidMetric(val, scopusAuthorId)) {
-      console.log(`[SyncLens Scopus] documents extracted (testid fallback): ${val}`);
-      return val;
-    }
-  }
-
-  console.log(`[SyncLens Scopus] documents extracted: null`);
-  return null;
+const extractScopusTotalCitations = scopusAuthorId => extractScopusMetric("citations", scopusAuthorId);
+const extractScopusDocumentCount = scopusAuthorId => extractScopusMetric("documents", scopusAuthorId);
+const extractScopusHIndex = (scopusAuthorId, totalCitations) => {
+  const value = extractScopusMetric("hIndex", scopusAuthorId);
+  return value !== null && (totalCitations === null || value <= totalCitations) ? value : null;
 };
 
 const parseScopusAuthorProfile = () => {
@@ -944,7 +696,7 @@ const parseTextFallback = () => {
             const sourceLine = lines[nextIdx];
             nextIdx++;
             
-            let citations = 0;
+            let citations = null;
             while (nextIdx < lines.length) {
               const currentLine = lines[nextIdx];
               
@@ -1156,7 +908,7 @@ const parseScopusDocument = (container, idx, rejectionReasons = []) => {
   const openAccess = containerTextLower.includes("open access");
 
   // Extract Citation Count
-  let citations = 0;
+  let citations = null;
   let citationsFound = false;
   const citationLink = container.querySelector('a[href*="cite"], a[href*="citedby"], td.alignRight, td:last-child, [data-testid="cited-by-count"]');
   if (citationLink) {
@@ -1554,17 +1306,8 @@ const runScopusScanAsync = async () => {
       : initialMetrics.hIndex
   };
   
-  const metricsValid = !!(
-    mergedMetrics.authorName && 
-    mergedMetrics.scopusAuthorId && 
-    isValidMetric(mergedMetrics.totalCitations, mergedMetrics.scopusAuthorId) && 
-    isValidMetric(mergedMetrics.documentsCount, mergedMetrics.scopusAuthorId) && 
-    (mergedMetrics.hIndex === null || (
-      isValidMetric(mergedMetrics.hIndex, mergedMetrics.scopusAuthorId) &&
-      mergedMetrics.hIndex <= mergedMetrics.totalCitations
-    )) &&
-    !(mergedMetrics.documentsCount === mergedMetrics.totalCitations && mergedMetrics.documentsCount > 5)
-  );
+  const metricsValid = !!(mergedMetrics.scopusAuthorId && [mergedMetrics.totalCitations,
+    mergedMetrics.documentsCount, mergedMetrics.hIndex].some(value => isValidMetric(value, mergedMetrics.scopusAuthorId)));
   
   const allEl = Array.from(document.querySelectorAll("button, a, span, div, li, p, td"));
   const showAbstractCount = allEl.filter(el => {

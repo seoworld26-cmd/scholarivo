@@ -11,7 +11,7 @@ import { useScholarData } from "@/context/ScholarDataContext";
 import { toast } from "sonner";
 import { derivePublicationQuality, getPublishedPublications } from "@/lib/researchMetricsSelectors";
 import { usePublicationQuality } from "@/components/journal-quality/usePublicationQuality";
-import { createScholarSyncSession, loadScholarSyncEligibility, loadScholarSyncReviewMatches, publishOwnScholarSyncDrafts, rejectScholarSyncReview, submitScholarSyncPayload, type ScholarSyncEligibility, type ScholarSyncSession } from "@/lib/scholarSyncRepository";
+import { createScholarSyncSession, loadScholarSyncEligibility, loadScholarSyncReviewMatches, publishOwnScholarSyncDrafts, rejectScholarSyncReview, submitScholarSyncPayload, submitScopusScholarSyncPayload, type ScholarSyncEligibility, type ScholarSyncSession } from "@/lib/scholarSyncRepository";
 import { 
   verifyAuthorOwnership, 
   getPublicationAuthorsList 
@@ -116,7 +116,7 @@ export function AdminCitationSync() {
     const quality = derivePublicationQuality(pubs, qualityResolutions);
     const candidates = [
       { source: "Google Scholar", timestamp: researchMetrics.lastGoogleScholarSyncAt },
-      { source: "Scopus", timestamp: localStorage.getItem("scholarivo_last_scopus_sync_at") || (researchMetrics as any).lastScopusSyncAt },
+      { source: "Scopus", timestamp: (researchMetrics as any).lastScopusSyncAt },
     ].filter(candidate => candidate.timestamp);
     const additions = candidates.filter(candidate => !impactSnapshots.some(snapshot => snapshot.syncSession === `${candidate.source}:${candidate.timestamp}`)).map(candidate => ({
       id: `metric-${candidate.source.toLowerCase().replace(/\s+/g, "-")}-${candidate.timestamp}`,
@@ -147,20 +147,11 @@ export function AdminCitationSync() {
   }, [activeTab, searchParams, setSearchParams, syncSource]);
 
   const getScopusLastSync = () => {
-    return localStorage.getItem("scholarivo_last_scopus_sync_at") || (researchMetrics as any)?.lastScopusSyncAt || "";
+    return (researchMetrics as any)?.lastScopusSyncAt || "";
   };
 
   const getScopusNextSyncAvailable = () => {
-    const stored = localStorage.getItem("scholarivo_next_scopus_sync_available_at");
-    if (stored) return stored;
-    
-    const lastSync = getScopusLastSync();
-    if (lastSync) {
-      const date = new Date(lastSync);
-      date.setDate(date.getDate() + 3);
-      return date.toISOString();
-    }
-    return "";
+    return (researchMetrics as any)?.nextScopusSyncAt || "";
   };
 
   const getScopusSyncLockStatus = () => {
@@ -191,19 +182,8 @@ export function AdminCitationSync() {
     return { isLocked: true, remainingText };
   };
 
-  const activateScopusSyncLock = (dateTimeStr?: string) => {
-    const lastSync = dateTimeStr || new Date().toISOString();
-    localStorage.setItem("scholarivo_last_scopus_sync_at", lastSync);
-    
-    const nextAvailable = new Date(lastSync);
-    nextAvailable.setDate(nextAvailable.getDate() + 3);
-    localStorage.setItem("scholarivo_next_scopus_sync_available_at", nextAvailable.toISOString());
-    
-    setResearchMetrics((prev: any) => ({
-      ...prev,
-      lastScopusSyncAt: lastSync
-    }));
-  };
+  // Only the complete server transaction may establish Scopus success and cooldown.
+  const activateScopusSyncLock = () => undefined;
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return "Now";
@@ -442,11 +422,12 @@ export function AdminCitationSync() {
       const data = event.data;
       if (data?.type === "SCHOLARIVO_SYNCLENS_SESSION_REQUEST") {
         try {
-          const session = await createScholarSyncSession();
+          const provider = data.provider === "scopus" ? "scopus" : "google_scholar";
+          const session = await createScholarSyncSession(provider);
           window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_READY", session }, window.location.origin);
         } catch {
           window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_ERROR" }, window.location.origin);
-          toast.error("Link a Google Scholar profile before using Scholarivo SyncLens.");
+          toast.error(data.provider === "scopus" ? "Link a Scopus profile before using Scholarivo SyncLens." : "Link a Google Scholar profile before using Scholarivo SyncLens.");
         }
         return;
       }
@@ -507,7 +488,23 @@ export function AdminCitationSync() {
               toast.success(`ScholarSync saved ${result.publicationSummary.received} publication records and profile metrics.`);
               return;
             }
-            processSyncLensJSON(payload, true);
+            const result = await submitScopusScholarSyncPayload(data.session as ScholarSyncSession, payload);
+            setResearchMetrics((previous: any) => ({ ...previous,
+              ...(result.citations === null ? {} : { scopusTotalCitations: result.citations }),
+              ...(result.hIndex === null ? {} : { scopusHIndex: result.hIndex }),
+              ...(result.documents === null ? {} : { scopusDocuments: result.documents }),
+              lastScopusSyncAt: result.lastSyncedAt,nextScopusSyncAt: result.nextSyncAt || undefined,
+              scopusSyncStatus:result.syncStatus,scopusSyncSource:result.syncSource,
+            }));
+            setPubs(result.publications);
+            setParsedRecords(result.reviewMatches);
+            setPendingScopusProfileMetrics(null);
+            setActiveTab("review");
+            setSyncSuccess({profileMetricsUpdated:true,publicationsScanned:result.publicationSummary.received,
+              exactMatchesUpdated:result.publicationSummary.matched,matchedRecords:result.publicationSummary.matched,
+              updatedRecords:result.publicationSummary.matched,newPublicationsAdded:result.publicationSummary.importedAsDraft,
+              unmatchedSkipped:0,snapshotsCreated:result.publicationSummary.matched+result.publicationSummary.importedAsDraft});
+            toast.success(`Scopus ScholarSync saved ${result.publicationSummary.received} documents and available profile metrics.`);
           } catch {
             toast.error("ScholarSync could not securely save these metrics. No values were changed.");
           }
@@ -549,11 +546,11 @@ export function AdminCitationSync() {
     loadScholarSyncEligibility().then(status => {
       if (active) setScholarSyncEligibility(status);
     }).catch(() => undefined);
-    loadScholarSyncReviewMatches().then(matches => {
+    loadScholarSyncReviewMatches(syncSource === "scopus" ? "scopus" : "google_scholar").then(matches => {
       if (active && matches.length) setParsedRecords(matches);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [syncSource]);
 
   // Google Scholar Raw Text or JSON Parser (C & J)
   const handleParse = () => {

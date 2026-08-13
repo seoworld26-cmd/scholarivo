@@ -7,6 +7,7 @@ import { SCHOLARIVO_DEFAULT_DESIGN_SETTINGS } from "@/lib/platformDesignSettings
 import { getSupabaseClient, repositoryMode } from "@/lib/supabaseClient";
 import { displayCountry } from "@/lib/countryDisplay";
 import { configuredOrcidProfileUrl } from "@/lib/orcidProfileUrl";
+import { backfillPublicationSequenceNumbers } from "@/lib/publicationSequence";
 
 const object = (value: unknown): Record<string, any> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
@@ -123,6 +124,14 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     googleScholarSyncStatus: metrics.google_scholar_sync_status,
     googleScholarSyncSource: metrics.google_scholar_sync_source,
     googleScholarSyncError: metrics.google_scholar_sync_error,
+    scopusTotalCitations: metrics.scopus_citation_count,
+    scopusHIndex: metrics.scopus_h_index,
+    scopusDocuments: metrics.scopus_document_count,
+    lastScopusSyncAt: metrics.scopus_last_synced_at,
+    nextScopusSyncAt: metrics.scopus_next_sync_at,
+    scopusSyncStatus: metrics.scopus_sync_status,
+    scopusSyncSource: metrics.scopus_sync_source,
+    scopusSyncError: metrics.scopus_sync_error,
   };
   return {
     identity,
@@ -130,7 +139,7 @@ export async function resolveSupabaseScholarBundle(publicSlug: string): Promise<
     researchMetrics,
     citationGrowthGS: [],
     citationGrowthScopus: [],
-    publications: array(content.publication).map(item => ({ ...item, scholarId: identity.id })),
+    publications: backfillPublicationSequenceNumbers(array(content.publication).map(item => ({ ...item, scholarId: identity.id }))),
     projects: array(content.project).map(item => ({ ...item, scholarId: identity.id })),
     innovations: [],
     teachingCourses: [],

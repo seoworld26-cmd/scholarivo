@@ -4,8 +4,10 @@ import test from "node:test";
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = read("supabase/migrations/202608130001_add_canonical_publication_quality_backfill.sql");
+const repairMigration = read("supabase/migrations/202608130003_fix_scholar_publication_numbering_quality.sql");
 const repository = read("src/lib/publicationQualityBackfillRepository.ts");
 const resolver = read("src/lib/journalQualityResolver.ts");
+const ownerReview = read("src/pages/owner/OwnerJournalMatchReview.tsx");
 
 test("pre-existing ScholarSync publications have an owner-authorized canonical backfill", () => {
   assert.match(migration, /backfill_owner_scholar_publication_quality/);
@@ -43,4 +45,11 @@ test("admin and public resolvers consume the same persisted canonical journalQua
   assert.match(migration, /'journalQuality',jsonb_build_object/);
   assert.match(resolver, /publication\?\.journalQuality/);
   assert.match(resolver, /persistedQuality\?\.quartile/);
+});
+
+test("automatic unresolved matches enter a durable owner queue without fabricated quality", () => {
+  assert.match(repairMigration, /list_owner_unresolved_publication_quality/);
+  assert.match(repairMigration, /journalMatchStatus'='unresolved'/);
+  assert.match(repository, /listUnresolvedPublicationQuality/);
+  assert.match(ownerReview, /Canonical unresolved queue/);
 });

@@ -14,7 +14,8 @@ const startScholarSyncHandshake = () => {
   const requestSession = () => {
     if (completed || attempts >= 5) return;
     attempts += 1;
-    window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_REQUEST" }, window.location.origin);
+    const provider = new URLSearchParams(window.location.search).get("source") === "scopus" ? "scopus" : "google_scholar";
+    window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_REQUEST", provider }, window.location.origin);
     retryTimer = window.setTimeout(requestSession, 2000);
   };
 

@@ -1,11 +1,11 @@
 import { getSupabaseClient } from "@/lib/supabaseClient";
 import type { GoogleScholarProfileIdentity } from "@/lib/onboarding";
 
-export interface ScholarSyncSession { sessionId: string; challenge: string; expiresAt: string; googleScholarUserId: string }
+export interface ScholarSyncSession { sessionId: string; challenge: string; expiresAt: string; provider?: "google_scholar" | "scopus"; externalId?: string; googleScholarUserId?: string; scopusAuthorId?: string }
 export interface ScholarSyncEligibility { eligible: boolean; nextSyncAt: string | null; cooldownEnabled: boolean; cooldownHours: number }
 export interface ScholarSyncReviewMatch {
   id: string; title: string; authors: string; source: string; year: number | null;
-  citations: number; googleScholarUrl: string; matchedPubId?: string;
+  citations: number | null; googleScholarUrl: string; matchedPubId?: string;
   confidence: "Possible Match" | "Unmatched"; status: string;
   reviewReason: string; persistedDraft: boolean; serverReview: true;
 }
@@ -16,10 +16,17 @@ export interface ScholarSyncResult {
   publicationSummary: { received: number; matched: number; importedAsDraft: number; requiringReview: number };
 }
 
-export async function createScholarSyncSession(): Promise<ScholarSyncSession> {
+export interface ScopusScholarSyncResult {
+  citations: number | null; hIndex: number | null; documents: number | null; lastSyncedAt: string; nextSyncAt: string | null;
+  syncStatus: "synced"; syncSource: "Scholarivo SyncLens"; provider: "scopus"; publications: Record<string, unknown>[];
+  reviewMatches: ScholarSyncReviewMatch[];
+  publicationSummary: { received: number; matched: number; importedAsDraft: number; requiringReview: number };
+}
+
+export async function createScholarSyncSession(provider: "google_scholar" | "scopus" = "google_scholar"): Promise<ScholarSyncSession> {
   const client = getSupabaseClient();
   if (!client) throw new Error("ScholarSync requires configured Supabase.");
-  const { data, error } = await client.functions.invoke("scholarsync-session", { body: { action: "create" } });
+  const { data, error } = await client.functions.invoke("scholarsync-session", { body: { action: "create", provider } });
   if (error || !data?.sessionId) throw new Error("ScholarSync session could not be created.");
   return data as ScholarSyncSession;
 }
@@ -45,6 +52,16 @@ export async function submitScholarSyncPayload(session: ScholarSyncSession, payl
   return data as ScholarSyncResult;
 }
 
+export async function submitScopusScholarSyncPayload(session: ScholarSyncSession, payload: unknown): Promise<ScopusScholarSyncResult> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("ScholarSync requires configured Supabase.");
+  const { data, error } = await client.functions.invoke("scholarsync-submit", {
+    body: { sessionId: session.sessionId, challenge: session.challenge, payload },
+  });
+  if (error || data?.syncStatus !== "synced" || data?.provider !== "scopus") throw new Error("Scopus ScholarSync payload was rejected.");
+  return data as ScopusScholarSyncResult;
+}
+
 export async function saveOwnGoogleScholarIdentity(identity: GoogleScholarProfileIdentity): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Google Scholar identity requires configured Supabase.");
@@ -55,12 +72,12 @@ export async function saveOwnGoogleScholarIdentity(identity: GoogleScholarProfil
   if (error) throw new Error("The Google Scholar profile could not be saved.");
 }
 
-export async function loadScholarSyncReviewMatches(): Promise<ScholarSyncReviewMatch[]> {
+export async function loadScholarSyncReviewMatches(provider: "google_scholar" | "scopus" = "google_scholar"): Promise<ScholarSyncReviewMatch[]> {
   const client = getSupabaseClient();
   if (!client) return [];
   const { data, error } = await client.from("scholarsync_publication_reviews")
     .select("id,incoming_payload,review_reason,publication_record_id,matched_publication_record_id")
-    .eq("status", "pending").order("created_at", { ascending: true });
+    .eq("status", "pending").eq("provider", provider).order("created_at", { ascending: true });
   if (error) throw new Error("ScholarSync review matches could not be loaded.");
   const matchedIds = [...new Set((data || []).map((row: any) => row.matched_publication_record_id).filter(Boolean))];
   let matchedPayloads = new Map<string, Record<string, unknown>>();
@@ -73,8 +90,8 @@ export async function loadScholarSyncReviewMatches(): Promise<ScholarSyncReviewM
     id: String(row.id), title: String(row.incoming_payload?.title || "Unknown Title"),
     authors: String(row.incoming_payload?.authors || ""), source: String(row.incoming_payload?.sourceTitle || ""),
     year: row.incoming_payload?.year == null ? null : Number(row.incoming_payload.year),
-    citations: Number(row.incoming_payload?.citations || 0),
-    googleScholarUrl: String(row.incoming_payload?.googleScholarUrl || ""),
+    citations: row.incoming_payload?.citations == null ? null : Number(row.incoming_payload.citations),
+    googleScholarUrl: String(row.incoming_payload?.googleScholarUrl || row.incoming_payload?.scopusUrl || ""),
     matchedPubId: row.review_reason === "possible_match"
       ? String(matchedPayloads.get(String(row.matched_publication_record_id))?.id || "") || undefined : undefined,
     confidence: row.review_reason === "possible_match" ? "Possible Match" : "Unmatched",

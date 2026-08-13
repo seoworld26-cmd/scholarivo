@@ -90,7 +90,7 @@ test("Google Scholar preview does not reference a Scopus-only block-scoped diagn
   const scopusBranch = popup.indexOf("if (isScopusData)", declaration);
   const diagnostics = popup.indexOf("// Diagnostic details population", scopusBranch);
   assert.ok(declaration > 0 && declaration < scopusBranch && scopusBranch < diagnostics);
-  assert.match(popup, /profileMetricsReliable = !!\(/);
+  assert.match(popup, /profileMetricsReliable = Boolean\(/);
   assert.doesNotMatch(popup, /const profileMetricsReliable = !!\(/);
   assert.match(popup, /previewItems\.forEach[\s\S]*pub\.title[\s\S]*pub\.year[\s\S]*googleScholarCitations/);
 });

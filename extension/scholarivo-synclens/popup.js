@@ -79,7 +79,7 @@ const validateAndCleanPayload = (payload) => {
       }
       
       if (isScopus) {
-        let cites = 0;
+        let cites = null;
         if (pub.scopusCitations !== undefined && pub.scopusCitations !== null) {
           const parsed = parseInt(String(pub.scopusCitations).replace(/[^0-9]/g, ''));
           if (!isNaN(parsed)) {
@@ -398,22 +398,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       const docsVal = profile.scopusDocuments;
       const authorId = profile.scopusAuthorId;
       
-      profileMetricsReliable = !!(
-        profile.name &&
-        authorId &&
-        citations !== null && citations !== undefined && citations !== authorId &&
-        docsVal !== null && docsVal !== undefined && docsVal !== authorId &&
-        hindex !== null && hindex !== undefined && hindex !== authorId &&
-        !(docsVal === citations && hindex === citations) &&
-        !(citations > 5 && docsVal === citations) &&
-        !(citations > 5 && hindex === citations)
-      );
+      const detectedMetrics = [citations, docsVal, hindex].filter(value => value !== null && value !== undefined);
+      profileMetricsReliable = Boolean(authorId && (pubsCount > 0 || detectedMetrics.length > 0));
 
       const expected = data.validation?.expectedDocuments || docsVal || 0;
       
       if (!profileMetricsReliable) {
         btnSend.disabled = true;
-        syncStatus.textContent = "Scopus data was not extracted reliably. Please scan again.";
+        const reason = !authorId ? "Scopus Author ID could not be detected." : "Scan the profile before sending.";
+        btnSend.title = reason;
+        syncStatus.textContent = reason;
         syncStatus.style.backgroundColor = "#fffbeb";
         syncStatus.style.color = "#b45309";
         syncStatus.style.border = "1px solid #fef3c7";
@@ -446,6 +440,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           btnSend.click();
         });
       } else {
+        btnSend.title = "A secure Scholarivo session will be requested before anything is saved.";
         const hindexVal = profile.scopusHIndex;
         const citationsVal = profile.scopusTotalCitations;
         if (hindexVal === null || hindexVal === undefined || citationsVal === null || citationsVal === undefined) {

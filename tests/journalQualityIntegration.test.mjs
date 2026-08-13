@@ -58,6 +58,24 @@ test("approved canonical ABDC C classification resolves to the publication", () 
   assert.equal(result.quartile, "Q1");
 });
 
+test("book chapters cannot inherit a journal quartile from a matching container title", () => {
+  const publication = { id: "chapter", publicationType: "Book Chapter", sourceTitle: "Example Journal" };
+  const canonical = { id: "journal", sjrClassification: "Q1", scopusIndexed: true, wosCoverage: true, wosIndexes: ["SSCI"] };
+  const result = resolver.resolvePublicationQualityBadges(publication, canonical);
+  assert.equal(result.quartile, undefined);
+  assert.equal(result.scopus, false);
+  assert.equal(result.wosCoverage, false);
+  assert.equal(result.unresolved, false);
+});
+
+test("persisted unresolved journal state remains unresolved without fabricated quality", () => {
+  const publication = { id: "unknown", publicationType: "Other", sourceTitle: "Truncated source…", journalQuality: { status: "NO REGISTRY MATCH", quartile: null, scopusIndexed: false } };
+  const result = resolver.resolvePublicationQualityBadges(publication);
+  assert.equal(result.quartile, undefined);
+  assert.equal(result.scopus, false);
+  assert.equal(result.unresolved, true);
+});
+
 test("Publication Quality uses the same resolved Q, ABDC and OA values", () => {
   const publications = [
     { id: 1, status: "Published", showOnHomepage: true, openAccessStatus: "Gold OA" },
@@ -81,11 +99,26 @@ test("stable publication numbers are independent of visible sort order", () => {
   assert.deepEqual(sorted.map(item => item.publicationSequenceNumber), [21, 3, 18]);
 });
 
+test("canonical hydration numbers Rabia independently of Ahmad browser state and preserves UUIDs", () => {
+  const ahmad = Array.from({ length: 25 }, (_, index) => ({ id: `ahmad-${index + 1}`, publicationSequenceNumber: index + 1 }));
+  const rabiaServerRows = Array.from({ length: 15 }, (_, index) => ({ id: `rabia-uuid-${index + 1}`, title: `Rabia ${index + 1}` }));
+  const contaminated = sequence.preservePublicationSequenceNumbers(ahmad, rabiaServerRows);
+  assert.deepEqual(contaminated.map(item => item.publicationSequenceNumber), Array.from({ length: 15 }, (_, index) => index + 26));
+  const hydrated = sequence.backfillPublicationSequenceNumbers(rabiaServerRows);
+  assert.deepEqual(hydrated.map(item => item.publicationSequenceNumber), Array.from({ length: 15 }, (_, index) => index + 1));
+  assert.deepEqual(hydrated.map(item => item.id), rabiaServerRows.map(item => item.id));
+});
+
 test("APMAJ acronym suffix normalizes to the WoS baseline title", () => {
   const publicationTitle = resolver.normalizeJournalTitle("Asia-Pacific Management Accounting Journal (APMAJ)");
   const baselineTitle = resolver.normalizeJournalTitle("ASIA-PACIFIC MANAGEMENT ACCOUNTING JOURNAL");
   assert.equal(publicationTitle, "asia pacific management accounting journal");
   assert.equal(publicationTitle, baselineTitle);
+});
+
+test("IJBF trailing acronym is removed without fuzzy journal matching", () => {
+  assert.equal(resolver.normalizeJournalTitle("International Journal of Banking and Finance (IJBF)"),
+    resolver.normalizeJournalTitle("International Journal of Banking and Finance"));
 });
 
 test("coverage-only APMAJ resolution produces general WoS coverage and no specific index", () => {
