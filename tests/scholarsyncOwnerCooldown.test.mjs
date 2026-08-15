@@ -4,6 +4,7 @@ import test from "node:test";
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = read("supabase/migrations/202608120001_add_scholarsync_owner_cooldown_controls.sql");
+const sourceRepair = read("supabase/migrations/202608150001_restore_owner_scholarsync_source_controls.sql");
 const transaction = read("supabase/migrations/202608100001_fix_scholarsync_publication_transaction.sql");
 const session = read("supabase/functions/scholarsync-session/index.ts");
 const repository = read("src/lib/ownerScholarSyncRepository.ts");
@@ -57,6 +58,17 @@ test("Platform Settings exposes owner-only ScholarSync policy and per-scholar-so
   assert.match(repository, /save_owner_scholarsync_settings/);
   assert.match(repository, /unlock_owner_scholar_scholarsync/);
   assert.match(repository, /p_scholar_id: scholarId,p_provider:provider/);
+});
+
+test("forward repair restores the complete source-specific RPC contract", () => {
+  assert.match(sourceRepair, /list_owner_scholarsync_sources\(\)/);
+  assert.match(sourceRepair, /unlock_owner_scholar_scholarsync_source\(p_scholar_id uuid,p_provider text\)/);
+  assert.match(sourceRepair, /restart_owner_scholar_scholarsync_source_cooldown\(p_scholar_id uuid,p_provider text\)/);
+  assert.match(sourceRepair, /p_provider not in\('google_scholar','scopus'\)/);
+  assert.match(sourceRepair, /actor\.account_role='platform_owner'/);
+  assert.match(sourceRepair, /grant execute on function public\.list_owner_scholarsync_sources\(\) to authenticated/);
+  assert.match(sourceRepair, /notify pgrst,'reload schema'/);
+  assert.doesNotMatch(sourceRepair, /delete from|truncate|citation_count\s*=|h_index\s*=/i);
 });
 
 test("SYSTEM navigation and one dedicated owner route expose ScholarSync Control", () => {
