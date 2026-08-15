@@ -23,11 +23,33 @@ export interface ScopusScholarSyncResult {
   publicationSummary: { received: number; matched: number; importedAsDraft: number; requiringReview: number };
 }
 
+const scholarSyncFailureMessages: Record<string, string> = {
+  authentication_required: "Sign in to Scholarivo before sending SyncLens data.",
+  scholar_profile_required: "An active, completed scholar profile is required.",
+  scopus_profile_required: "Scopus profile is not linked to this scholar account.",
+  google_scholar_profile_required: "Google Scholar profile is not linked to this scholar account.",
+  scopus_identity_mismatch: "Scopus author ID does not match this scholar account.",
+  sync_session_expired: "The SyncLens session expired. Scan the profile and send again.",
+  invalid_scopus_scholarsync_payload: "The Scopus payload is invalid or incomplete.",
+  invalid_scholarsync_payload: "The Google Scholar payload is invalid or incomplete.",
+  database_persistence_failed: "Scholarivo could not persist the sync in the database.",
+  scholarsync_unavailable: "The ScholarSync Edge Function is unavailable.",
+  scholarsync_cooldown_active: "ScholarSync cooldown is active for this source.",
+};
+
+async function scholarSyncFailure(error: any, data: any, fallback: string): Promise<Error> {
+  let code = typeof data?.error === "string" ? data.error : "";
+  if (!code && error?.context?.clone) {
+    try { code = String((await error.context.clone().json())?.error || ""); } catch { /* non-JSON function failure */ }
+  }
+  return new Error(scholarSyncFailureMessages[code] || fallback);
+}
+
 export async function createScholarSyncSession(provider: "google_scholar" | "scopus" = "google_scholar"): Promise<ScholarSyncSession> {
   const client = getSupabaseClient();
   if (!client) throw new Error("ScholarSync requires configured Supabase.");
   const { data, error } = await client.functions.invoke("scholarsync-session", { body: { action: "create", provider } });
-  if (error || !data?.sessionId) throw new Error("ScholarSync session could not be created.");
+  if (error || !data?.sessionId) throw await scholarSyncFailure(error, data, "ScholarSync session could not be created.");
   return data as ScholarSyncSession;
 }
 
@@ -48,7 +70,7 @@ export async function submitScholarSyncPayload(session: ScholarSyncSession, payl
   const { data, error } = await client.functions.invoke("scholarsync-submit", {
     body: { sessionId: session.sessionId, challenge: session.challenge, payload },
   });
-  if (error || data?.syncStatus !== "synced") throw new Error("ScholarSync payload was rejected.");
+  if (error || data?.syncStatus !== "synced") throw await scholarSyncFailure(error, data, "ScholarSync payload was rejected.");
   return data as ScholarSyncResult;
 }
 
@@ -58,8 +80,18 @@ export async function submitScopusScholarSyncPayload(session: ScholarSyncSession
   const { data, error } = await client.functions.invoke("scholarsync-submit", {
     body: { sessionId: session.sessionId, challenge: session.challenge, payload },
   });
-  if (error || data?.syncStatus !== "synced" || data?.provider !== "scopus") throw new Error("Scopus ScholarSync payload was rejected.");
+  if (error || data?.syncStatus !== "synced" || data?.provider !== "scopus") throw await scholarSyncFailure(error, data, "Scopus ScholarSync payload was rejected.");
   return data as ScopusScholarSyncResult;
+}
+
+export async function saveOwnResearchIdentityLinks(googleScholarProfile: string, scopusProfile: string): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Research identities require configured Supabase.");
+  const { error } = await client.rpc("save_own_research_identity_links", {
+    p_google_scholar_profile: googleScholarProfile.trim() || null,
+    p_scopus_profile: scopusProfile.trim() || null,
+  });
+  if (error) throw new Error("Use a valid Google Scholar profile URL and Scopus Author ID or profile URL.");
 }
 
 export async function saveOwnGoogleScholarIdentity(identity: GoogleScholarProfileIdentity): Promise<void> {

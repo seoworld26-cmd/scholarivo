@@ -40,7 +40,11 @@ Deno.serve(async request => {
     });
     if (error || !data) {
       console.error("scholarsync_submit_failed", { operation:"consume_scopus_session",code:error?.code,message:error?.message });
-      return json({ error:"scholarsync_rejected" },409);
+      const reason = String(error?.message || "");
+      if (reason.includes("scopus_identity_mismatch")) return json({ error:"scopus_identity_mismatch" },409);
+      if (reason.includes("invalid_or_expired_scholarsync_session")) return json({ error:"sync_session_expired" },409);
+      if (reason.includes("invalid_scopus")) return json({ error:"invalid_scopus_scholarsync_payload" },400);
+      return json({ error:"database_persistence_failed" },500);
     }
     return json({ citations:data.citationCount,hIndex:data.hIndex,documents:data.documentCount,lastSyncedAt:data.lastSyncedAt,
       nextSyncAt:data.nextSyncAt,syncStatus:data.syncStatus,syncSource:"Scholarivo SyncLens",

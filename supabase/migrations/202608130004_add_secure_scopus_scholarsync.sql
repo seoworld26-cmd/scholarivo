@@ -43,9 +43,9 @@ begin
   perform pg_advisory_xact_lock(hashtext('scopus-sync:'||p_scholar_id::text));
   select * into v_session from public.scholarsync_sessions where id=p_session_id for update;
   if not found or v_session.scholar_id<>p_scholar_id or v_session.provider<>'scopus'
-    or v_session.external_id<>p_scopus_author_id or v_session.status<>'pending'
-    or v_session.expires_at<=now() or v_session.challenge_hash<>p_challenge_hash
+    or v_session.status<>'pending' or v_session.expires_at<=now() or v_session.challenge_hash<>p_challenge_hash
   then raise exception 'invalid_or_expired_scholarsync_session'; end if;
+  if v_session.external_id<>p_scopus_author_id then raise exception 'scopus_identity_mismatch'; end if;
   select * into v_identity from public.scholar_research_identities where scholar_id=p_scholar_id
     and provider='scopus' and connected=true;
   if not found or v_identity.external_id<>p_scopus_author_id then raise exception 'scopus_identity_mismatch'; end if;
@@ -63,9 +63,7 @@ begin
     v_source_record_id:='scopus:'||p_scopus_author_id||':'||md5(v_source_key);
     v_record_id:=null; v_record_payload:=null; v_candidate_ids:=null; v_candidate_count:=0;
 
-    select c.id,c.payload into v_record_id,v_record_payload from public.scholar_content_records c
-    where c.scholar_id=p_scholar_id and c.content_type='publication' and c.source_record_id=v_source_record_id limit 1;
-    if v_record_id is null and v_doi is not null then
+    if v_doi is not null then
       select array_agg(c.id order by c.created_at,c.id),count(*) into v_candidate_ids,v_candidate_count
       from public.scholar_content_records c where c.scholar_id=p_scholar_id and c.content_type='publication'
         and private.scholarsync_normalize_doi(c.payload->>'doi')=v_doi;
@@ -80,6 +78,10 @@ begin
       from public.scholar_content_records c where c.scholar_id=p_scholar_id and c.content_type='publication'
         and private.scholarsync_normalize_title(c.payload->>'title')=v_normalized_title
         and case when coalesce(c.payload->>'year','')~'^\d{4}$' then (c.payload->>'year')::integer end=v_year;
+    end if;
+    if v_record_id is null and coalesce(v_candidate_count,0)=0 then
+      select c.id,c.payload into v_record_id,v_record_payload from public.scholar_content_records c
+      where c.scholar_id=p_scholar_id and c.content_type='publication' and c.source_record_id=v_source_record_id limit 1;
     end if;
     if v_record_id is null and coalesce(v_candidate_count,0)=0 and v_first_author<>'' then
       select array_agg(c.id order by c.created_at,c.id),count(*) into v_candidate_ids,v_candidate_count
@@ -106,6 +108,8 @@ begin
         'year',v_year,'doi',coalesce(v_doi,''),'type',v_publication_type,'publicationType',v_publication_type,
         'documentType',v_publication_type,'volume',coalesce(v_item->>'volume',''),'issue',coalesce(v_item->>'issue',''),
         'pages',coalesce(v_item->>'pages',''),'articleNumber',coalesce(v_item->>'articleNumber',''),
+        'issn',coalesce(v_item->>'issn',''),'eissn',coalesce(v_item->>'eissn',''),
+        'scopusSourceId',coalesce(v_item->>'sourceIdentifier',''),'openAccess',v_item->'openAccess',
         'scopusEid',v_eid,'scopusLink',coalesce(v_item->>'scopusUrl',''),'scopusCitations',v_citations,
         'scopusProfileVerified',true,
         'source','Scopus','sourceDatabase','Scopus','sourceImportedFrom','Scopus profile import',
@@ -135,6 +139,10 @@ begin
         'issue',coalesce(nullif(v_record_payload->>'issue',''),nullif(v_item->>'issue',''),''),
         'pages',coalesce(nullif(v_record_payload->>'pages',''),nullif(v_item->>'pages',''),''),
         'articleNumber',coalesce(nullif(v_record_payload->>'articleNumber',''),nullif(v_item->>'articleNumber',''),''),
+        'issn',coalesce(nullif(v_record_payload->>'issn',''),nullif(v_item->>'issn',''),''),
+        'eissn',coalesce(nullif(v_record_payload->>'eissn',''),nullif(v_item->>'eissn',''),''),
+        'scopusSourceId',coalesce(nullif(v_record_payload->>'scopusSourceId',''),nullif(v_item->>'sourceIdentifier',''),''),
+        'openAccess',coalesce(v_record_payload->'openAccess',v_item->'openAccess'),
         'scopusEid',coalesce(nullif(v_record_payload->>'scopusEid',''),v_eid,''),
         'scopusLink',coalesce(nullif(v_record_payload->>'scopusLink',''),nullif(v_item->>'scopusUrl',''),''),
         'scopusProfileVerified',true,

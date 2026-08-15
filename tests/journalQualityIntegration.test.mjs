@@ -13,7 +13,7 @@ const publicSelectorCompiled = ts.transpileModule(publicSelectorSource, { compil
 const publicSelectorUrl = `data:text/javascript;base64,${Buffer.from(publicSelectorCompiled).toString("base64")}`;
 const publicSelectors = await import(publicSelectorUrl);
 const repositoryStorage = new Map([
-  ["scholar_profile", JSON.stringify({ name: "Dr. Muhammad Ahmad" })],
+  ["scholar_profile", JSON.stringify({ name: "Scholar A" })],
   ["publications_list", JSON.stringify(Array.from({ length: 25 }, (_, index) => ({ id: index + 1, status: index === 23 ? "Draft" : "Published", publicationSequenceNumber: index + 1 })))],
 ]);
 globalThis.localStorage = { getItem: key => repositoryStorage.get(key) ?? null, setItem: (key, value) => repositoryStorage.set(key, String(value)), removeItem: key => repositoryStorage.delete(key) };
@@ -99,14 +99,14 @@ test("stable publication numbers are independent of visible sort order", () => {
   assert.deepEqual(sorted.map(item => item.publicationSequenceNumber), [21, 3, 18]);
 });
 
-test("canonical hydration numbers Rabia independently of Ahmad browser state and preserves UUIDs", () => {
-  const ahmad = Array.from({ length: 25 }, (_, index) => ({ id: `ahmad-${index + 1}`, publicationSequenceNumber: index + 1 }));
-  const rabiaServerRows = Array.from({ length: 15 }, (_, index) => ({ id: `rabia-uuid-${index + 1}`, title: `Rabia ${index + 1}` }));
-  const contaminated = sequence.preservePublicationSequenceNumbers(ahmad, rabiaServerRows);
+test("canonical hydration numbers Scholar B independently of Scholar A browser state and preserves UUIDs", () => {
+  const scholarA = Array.from({ length: 25 }, (_, index) => ({ id: `scholar-a-${index + 1}`, publicationSequenceNumber: index + 1 }));
+  const scholarBServerRows = Array.from({ length: 15 }, (_, index) => ({ id: `scholar-b-uuid-${index + 1}`, title: `Scholar B ${index + 1}` }));
+  const contaminated = sequence.preservePublicationSequenceNumbers(scholarA, scholarBServerRows);
   assert.deepEqual(contaminated.map(item => item.publicationSequenceNumber), Array.from({ length: 15 }, (_, index) => index + 26));
-  const hydrated = sequence.backfillPublicationSequenceNumbers(rabiaServerRows);
+  const hydrated = sequence.backfillPublicationSequenceNumbers(scholarBServerRows);
   assert.deepEqual(hydrated.map(item => item.publicationSequenceNumber), Array.from({ length: 15 }, (_, index) => index + 1));
-  assert.deepEqual(hydrated.map(item => item.id), rabiaServerRows.map(item => item.id));
+  assert.deepEqual(hydrated.map(item => item.id), scholarBServerRows.map(item => item.id));
 });
 
 test("APMAJ acronym suffix normalizes to the WoS baseline title", () => {

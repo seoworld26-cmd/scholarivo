@@ -1,5 +1,6 @@
 import { corsHeaders, json } from "../_shared/http.ts";
 import { randomChallenge, SCHOLARSYNC_SESSION_TTL_MS, sha256 } from "../_shared/scholarSync.ts";
+import { scopusAuthorId } from "../_shared/scopusSync.ts";
 import { authenticatedUser, serviceClient } from "../_shared/supabase.ts";
 
 Deno.serve(async request => {
@@ -17,13 +18,34 @@ Deno.serve(async request => {
 
   const admin = serviceClient();
   const { data: profile } = await admin.from("profiles")
-    .select("id,status,onboarding_status").eq("auth_user_id", user.id).single();
+    .select("id,status,onboarding_status,google_scholar_profile_url,google_scholar_user_id,scopus_profile").eq("auth_user_id", user.id).single();
   if (!profile || profile.status !== "active" || profile.onboarding_status !== "completed") {
     return json({ error: "scholar_profile_required" }, 403);
   }
-  const { data: identity } = await admin.from("scholar_research_identities")
+  let { data: identity } = await admin.from("scholar_research_identities")
     .select("external_id,connected").eq("scholar_id", profile.id)
     .eq("provider", provider).maybeSingle();
+  if (!identity) {
+    const legacyExternalId = provider === "scopus" ? scopusAuthorId(profile.scopus_profile)
+      : (/^[A-Za-z0-9_-]{6,64}$/.test(profile.google_scholar_user_id || "")
+        && String(profile.google_scholar_profile_url || "").includes(`user=${profile.google_scholar_user_id}`)
+        ? profile.google_scholar_user_id : null);
+    if (legacyExternalId) {
+      const profileUrl = provider === "scopus"
+        ? `https://www.scopus.com/authid/detail.uri?authorId=${legacyExternalId}`
+        : `https://scholar.google.com/citations?user=${legacyExternalId}&hl=en`;
+      const repaired = await admin.from("scholar_research_identities").insert({
+        scholar_id:profile.id,provider,external_id:legacyExternalId,profile_url:profileUrl,
+        connected:true,source:"onboarding",
+      }).select("external_id,connected").maybeSingle();
+      if (!repaired.error) identity = repaired.data;
+      else {
+        const existing = await admin.from("scholar_research_identities").select("external_id,connected")
+          .eq("scholar_id",profile.id).eq("provider",provider).maybeSingle();
+        identity = existing.data;
+      }
+    }
+  }
   const validIdentity = provider === "scopus" ? /^\d{8,12}$/.test(identity?.external_id || "")
     : /^[A-Za-z0-9_-]{6,64}$/.test(identity?.external_id || "");
   if (!identity?.connected || !validIdentity) {

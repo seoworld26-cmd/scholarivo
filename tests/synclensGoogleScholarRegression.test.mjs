@@ -17,12 +17,12 @@ const googleExtractor = source => source.slice(0, source.indexOf("const isGoogle
 function textCell(textContent) { return { textContent }; }
 
 function publicationRow(index, citations) {
-  const title = `Rabia publication ${index + 1}`;
+  const title = `Scholar A publication ${index + 1}`;
   return {
     querySelector(selector) {
       if (selector === "a.gsc_a_at") return {
         textContent: title,
-        getAttribute: name => name === "href" ? `/citations?view_op=view_citation&citation_for_view=Rabia:${index}` : null,
+        getAttribute: name => name === "href" ? `/citations?view_op=view_citation&citation_for_view=Scholar-A:${index}` : null,
       };
       if (selector.includes("gsc_a_c")) return textCell(citations ? `Cited by ${citations}` : "");
       if (selector === "td.gsc_a_y") return textCell(String(2026 - index));
@@ -30,7 +30,7 @@ function publicationRow(index, citations) {
     },
     querySelectorAll(selector) {
       if (selector === ".gs_gray") return [
-        textCell("Rabia Bashir, Coauthor"),
+        textCell("Scholar A, Coauthor"),
         textCell(`Journal of Finance ${index + 1} (1), 1-10, ${2026 - index}`),
       ];
       return [];
@@ -38,7 +38,7 @@ function publicationRow(index, citations) {
   };
 }
 
-function extractRabiaFixture() {
+function extractScholarAFixture() {
   const citationCounts = [50, 30, 20, 15, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0];
   const publicationRows = citationCounts.map((citations, index) => publicationRow(index, citations));
   const metricRows = [
@@ -60,7 +60,7 @@ function extractRabiaFixture() {
       if (selector.includes("#gsc_rsb_st")) return [metricTable];
       return [];
     },
-    getElementById: id => id === "gsc_prf_in" ? textCell("Rabia Bashir") : null,
+    getElementById: id => id === "gsc_prf_in" ? textCell("Scholar A") : null,
   };
   const sandbox = { document, console, globalThis: {} };
   vm.runInNewContext(`${googleExtractor(currentContent)};
@@ -72,14 +72,14 @@ test("current extension retains the backup's known-good Google Scholar DOM extra
   assert.equal(googleExtractor(currentContent), googleExtractor(backupContent));
 });
 
-test("Google Scholar fixture extracts Rabia's complete publication preview and profile metrics", () => {
-  const result = extractRabiaFixture();
+test("Google Scholar fixture extracts Scholar A's complete publication preview and profile metrics", () => {
+  const result = extractScholarAFixture();
   assert.equal(result.publications.length, 15);
   assert.equal(result.publications.reduce((sum, publication) => sum + publication.googleScholarCitations, 0), 154);
   assert.equal(result.profile.totalCitations, 154);
   assert.equal(result.profile.hIndex, 4);
   assert.equal(result.profile.i10Index, 3);
-  assert.equal(result.publications[0].title, "Rabia publication 1");
+  assert.equal(result.publications[0].title, "Scholar A publication 1");
   assert.equal(result.publications[0].year, "2026");
   assert.equal(result.publications[0].googleScholarCitations, 50);
   assert.ok(result.publications.every(publication => publication.title && publication.year));

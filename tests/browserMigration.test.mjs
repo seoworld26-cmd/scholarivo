@@ -24,13 +24,13 @@ class MemoryStorage {
 
 test("migration preview inventories records, preserves visibility and never deletes local data", async () => {
   const storage = new MemoryStorage();
-  storage.setItem("scholar_profile", JSON.stringify({ fullName: "Dr. Muhammad Ahmad" }));
-  storage.setItem("scholarivo_active_public_identity_v1", JSON.stringify({ publicSlug: "muhammad-ahmad", visibility: { publicEnabled: true } }));
+  storage.setItem("scholar_profile", JSON.stringify({ fullName: "Dr. Scholar Alpha" }));
+  storage.setItem("scholarivo_active_public_identity_v1", JSON.stringify({ publicSlug: "scholar-alpha", visibility: { publicEnabled: true } }));
   storage.setItem("publications_list", JSON.stringify([{ id: "pub-1", visibility: "network" }]));
   storage.setItem("projects_list", JSON.stringify([{ id: "project-1", visibility: "private" }]));
   storage.setItem("research_metrics", JSON.stringify({ hIndex: 12 }));
   const preview = await migration.previewBrowserMigration(storage);
-  assert.equal(preview.publicSlug, "muhammad-ahmad");
+  assert.equal(preview.publicSlug, "scholar-alpha");
   assert.equal(preview.localDataWillBeDeleted, false);
   assert.equal(preview.inventory.find(row => row.recordType === "Publications").count, 1);
   assert.equal(preview.inventory.find(row => row.recordType === "Projects").visibilityPreserved, true);

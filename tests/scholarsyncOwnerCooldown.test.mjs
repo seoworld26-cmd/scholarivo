@@ -47,15 +47,16 @@ test("individual unlock clears only next-sync time and writes the existing audit
   assert.match(unlock, /scholarsync_scholar_unlocked/);
 });
 
-test("Platform Settings exposes owner-only ScholarSync policy and per-scholar unlock controls", () => {
+test("Platform Settings exposes owner-only ScholarSync policy and per-scholar-source controls", () => {
   assert.match(platformSettings, /scholarsync: "ScholarSync"/);
   assert.match(platformSettings, /<OwnerScholarSyncSettings\/>/);
   assert.match(ownerPage, /ScholarSync cooldown enabled/);
   assert.match(ownerPage, /Cooldown hours/);
-  assert.match(ownerPage, /Unlock Scholar/);
+  assert.match(ownerPage, /Unlock Source/);
   assert.match(repository, /get_owner_scholarsync_settings/);
   assert.match(repository, /save_owner_scholarsync_settings/);
   assert.match(repository, /unlock_owner_scholar_scholarsync/);
+  assert.match(repository, /p_scholar_id: scholarId,p_provider:provider/);
 });
 
 test("SYSTEM navigation and one dedicated owner route expose ScholarSync Control", () => {
@@ -71,7 +72,7 @@ test("restart cooldown is canonical, configured-duration based, owner-only, and 
   assert.match(restart, /google_scholar_next_sync_at = excluded\.google_scholar_next_sync_at/);
   assert.match(restart, /scholarsync_cooldown_restarted/);
   assert.doesNotMatch(restart, /delete from|truncate|citation_count\s*=|h_index\s*=/i);
-  assert.match(ownerPage, /Lock \/ Restart Cooldown/);
+  assert.match(ownerPage, /Lock \/ Restart Source Cooldown/);
   assert.match(ownerPage, /window\.confirm/);
 });
 

@@ -269,10 +269,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Save to chrome local storage so app_receiver.js content script can read it
     chrome.storage.local.set({ pending_synclens_data: finalData }, () => {
       chrome.tabs.create({ url: targetUrl }, () => {
-        syncStatus.textContent = "Sent to Scholarivo. Review matches in Citation Sync Centre.";
-        syncStatus.style.backgroundColor = "#f0fdf4";
-        syncStatus.style.color = "#166534";
-        syncStatus.style.border = "1px solid #dcfce7";
+        syncStatus.textContent = "Opened Scholarivo. Waiting for authenticated server confirmation; the redirect alone is not a completed sync.";
+        syncStatus.style.backgroundColor = "#eff6ff";
+        syncStatus.style.color = "#1e40af";
+        syncStatus.style.border = "1px solid #bfdbfe";
         syncStatus.classList.remove("hidden");
       });
     });
@@ -507,7 +507,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       
       const cites = document.createElement("span");
       const count = isScopusData ? pub.scopusCitations : pub.googleScholarCitations;
-      cites.textContent = "Citations: " + (count !== undefined ? count : 0);
+      cites.textContent = count === null || count === undefined
+        ? "Citation count unavailable"
+        : "Citations: " + count;
       
       item.appendChild(title);
       

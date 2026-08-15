@@ -34,8 +34,8 @@ test("audience resolution uses authenticated active scholar ownership, never ent
 });
 
 test("the explicit local development scholar association satisfies central Network membership", () => {
-  const user = { id: "local_owner_muhammad_ahmad", role: "platform_owner" };
-  const activeScholar = { id: "local_owner_profile", userId: "local_owner_muhammad_ahmad", status: "active" };
+  const user = { id: "local_owner_scholar_a", role: "platform_owner" };
+  const activeScholar = { id: "local_owner_profile", userId: "local_owner_scholar_a", status: "active" };
   assert.equal(visibility.isScholarNetworkMember(true, user, activeScholar), true);
   assert.equal(visibility.isScholarNetworkMember(false, user, activeScholar), false);
   assert.equal(visibility.isScholarNetworkMember(true, user, { ...activeScholar, status: "suspended" }), false);

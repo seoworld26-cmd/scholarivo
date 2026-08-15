@@ -21,13 +21,13 @@ const storage = new MemoryStorage();
 const makeBundle = (identity, name, marker) => ({ identity, scholarProfile: { fullName: name, designation: `${marker} designation`, affiliation: `${marker} university`, country: marker, researchAreas: [`${marker} research`] }, researchMetrics: { hIndex: marker === "A" ? 10 : 20, i10Index: marker === "A" ? 12 : 24 }, citationGrowthGS: [], citationGrowthScopus: [], publications: [{ id: `${marker}-publication`, title: `${marker} publication`, status: "Published" }], projects: [{ id: `${marker}-project` }], innovations: [], teachingCourses: [], experience: [], awards: [], galleryItems: [], impactSnapshots: [], blogPosts: [], featureSettings: {}, appearanceSettings: {}, networkSettings: {}, designSettings: {} });
 
 test("public slugs are normalized, reserved-route safe, and case-insensitively unique", () => {
-  assert.equal(repository.slugifyScholarName("Dr Muhammad Ahmad"), "muhammad-ahmad");
+  assert.equal(repository.slugifyScholarName("Dr Scholar Alpha"), "scholar-alpha");
   assert.equal(repository.slugifyScholarName("Prof Sarah Hassan"), "sarah-hassan");
   assert.equal(repository.slugifyScholarName("Dr. Sarah O'Connor"), "sarah-oconnor");
   assert.equal(repository.slugifyScholarName("Professor Sarah Binti Hassan"), "sarah-hassan");
-  assert.equal(repository.slugifyScholarName("Assoc. Prof. Ahmad Khan"), "ahmad-khan");
-  assert.equal(repository.slugifyScholarName("Dr Muhammad Ali Ahmad"), "muhammad-ahmad");
-  assert.equal(repository.slugifyScholarName({ firstName: "Muhammad Ali", lastName: "Ahmad" }), "muhammad-ali-ahmad");
+  assert.equal(repository.slugifyScholarName("Assoc. Prof. Scholar Beta"), "scholar-beta");
+  assert.equal(repository.slugifyScholarName("Dr Scholar Middle Alpha"), "scholar-alpha");
+  assert.equal(repository.slugifyScholarName({ firstName: "Scholar Middle", lastName: "Alpha" }), "scholar-middle-alpha");
   assert.equal(repository.validatePublicSlug("Admin").valid, false);
   assert.equal(repository.validatePublicSlug("dr--ali").valid, false);
   const scholarA = repository.createPublicScholarIdentity({ id: "scholar-a-id", userId: "user-a", displayName: "Scholar A", publicSlug: "scholar-a", preserveExistingPublicAccess: true }, storage);
@@ -38,17 +38,17 @@ test("public slugs are normalized, reserved-route safe, and case-insensitively u
 
 test("legacy generated title slug migrates in place and preserves records, redirect and Network URL", () => {
   const migrationStorage = new MemoryStorage();
-  const identity = repository.createPublicScholarIdentity({ id: "muhammad-id", userId: "muhammad-user", displayName: "Dr Muhammad Ahmad", publicSlug: "dr-muhammad-ahmad", preserveExistingPublicAccess: true }, migrationStorage);
-  const bundle = makeBundle(identity, "Dr Muhammad Ahmad", "M");
+  const identity = repository.createPublicScholarIdentity({ id: "scholar-id", userId: "scholar-user", displayName: "Dr Scholar Alpha", publicSlug: "dr-scholar-alpha", preserveExistingPublicAccess: true }, migrationStorage);
+  const bundle = makeBundle(identity, "Dr Scholar Alpha", "S");
   repository.savePublicScholarBundle(bundle, migrationStorage);
-  const result = repository.migrateLegacyGeneratedTitleSlug(identity, "Dr Muhammad Ahmad", migrationStorage);
+  const result = repository.migrateLegacyGeneratedTitleSlug(identity, "Dr Scholar Alpha", migrationStorage);
   assert.equal(result.migrated, true);
-  assert.equal(result.identity.id, "muhammad-id");
-  assert.equal(result.identity.publicSlug, "muhammad-ahmad");
+  assert.equal(result.identity.id, "scholar-id");
+  assert.equal(result.identity.publicSlug, "scholar-alpha");
   assert.equal(repository.readPublicScholarRegistry(migrationStorage).length, 1);
-  assert.equal(repository.readPublicScholarBundleById("muhammad-id", migrationStorage).publications[0].id, "M-publication");
-  assert.equal(repository.resolvePublicScholarBySlug("dr-muhammad-ahmad", migrationStorage).redirectSlug, "muhammad-ahmad");
-  assert.equal(JSON.parse(migrationStorage.getItem(repository.PUBLIC_SCHOLAR_SUMMARIES_KEY))[0].publicSlug, "muhammad-ahmad");
+  assert.equal(repository.readPublicScholarBundleById("scholar-id", migrationStorage).publications[0].id, "S-publication");
+  assert.equal(repository.resolvePublicScholarBySlug("dr-scholar-alpha", migrationStorage).redirectSlug, "scholar-alpha");
+  assert.equal(JSON.parse(migrationStorage.getItem(repository.PUBLIC_SCHOLAR_SUMMARIES_KEY))[0].publicSlug, "scholar-alpha");
 });
 
 test("two scholar bundles resolve independently with no cross-profile records", () => {

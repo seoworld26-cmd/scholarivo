@@ -45,7 +45,7 @@ test("repository reload restores public_enabled from the canonical identity row"
   assert.doesNotMatch(settingsRepository, /localStorage|sessionStorage/);
 });
 
-test("another scholar cannot update Rabia-style public identity state", () => {
+test("another scholar cannot update a different scholar's public identity state", () => {
   assert.match(foundation, /v_scholar_id uuid := private\.current_scholar_id\(\)/);
   assert.match(foundation, /p_for_scholar = private\.current_scholar_id\(\)/);
   assert.match(multiUserFoundation, /public_identity_owner_all[\s\S]*scholar_id = private\.current_scholar_id\(\)[\s\S]*with check \(scholar_id = private\.current_scholar_id\(\)\)/);
@@ -56,7 +56,7 @@ test("completed pending scholars are activated idempotently without reactivating
   assert.match(repair, /status = case when status = 'pending' then 'active' else status end/);
   assert.match(repair, /where status = 'pending'[\s\S]*onboarding_status = 'completed'[\s\S]*onboarding_completed_at is not null/);
   assert.doesNotMatch(repair, /status in \('pending','suspended'|status in \('pending','deactivated'|status in \('pending','deleted'/);
-  assert.doesNotMatch(repair, /rabia|433e6cad|f1300d8c/i);
+  assert.doesNotMatch(repair, /where\s+id\s*=\s*'[0-9a-f-]{36}'/i);
 });
 
 test("future onboarding activates only the authenticated owned profile after canonical propagation", () => {

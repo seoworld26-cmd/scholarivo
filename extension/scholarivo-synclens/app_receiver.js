@@ -24,6 +24,10 @@ const startScholarSyncHandshake = () => {
     if (event.data?.type === "SCHOLARIVO_SYNCLENS_SESSION_ERROR") {
       completed = true;
       cleanup();
+      chrome.storage.local.set({ last_synclens_result: {
+        status: "error", error: event.data.error || "ScholarSync session could not be created.",
+        completedAt: new Date().toISOString(),
+      } });
       return;
     }
     if (event.data?.type !== "SCHOLARIVO_SYNCLENS_SESSION_READY" || completed) return;
@@ -36,11 +40,19 @@ const startScholarSyncHandshake = () => {
         payload: result.pending_synclens_data,
         session: event.data.session,
       }, window.location.origin);
-      chrome.storage.local.remove("pending_synclens_data");
+    });
+  };
+
+  const receiveResult = (event) => {
+    if (event.source !== window || event.origin !== window.location.origin
+      || event.data?.type !== "SCHOLARIVO_SYNCLENS_RESULT") return;
+    chrome.storage.local.set({ last_synclens_result: event.data.result }, () => {
+      if (event.data.result?.status === "success") chrome.storage.local.remove("pending_synclens_data");
     });
   };
 
   window.addEventListener("message", receiveSession);
+  window.addEventListener("message", receiveResult);
   requestSession();
 };
 

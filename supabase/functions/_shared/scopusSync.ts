@@ -22,6 +22,7 @@ export interface NormalizedScopusPublication {
   sourceKey: string; title: string; normalizedTitle: string; authors: string; normalizedFirstAuthor: string;
   sourceTitle: string; year: number | null; citations: number | null; scopusUrl: string; scopusEid: string;
   doi: string; publicationType: string; documentType: string; volume: string; issue: string; pages: string; articleNumber: string;
+  issn: string; eissn: string; sourceIdentifier: string; openAccess: boolean | null;
 }
 
 export function normalizeScopusPublications(value: unknown): NormalizedScopusPublication[] | null {
@@ -52,6 +53,10 @@ export function normalizeScopusPublications(value: unknown): NormalizedScopusPub
       citations:nullableScopusMetric(item.scopusCitations ?? item.scopusCitationCount),scopusUrl,scopusEid,doi,
       publicationType,documentType:publicationType,volume:bounded(item.volume,100),issue:bounded(item.issue,100),
       pages:bounded(item.pages,100),articleNumber:bounded(item.articleNumber,100),
+      issn:/^\d{4}-?\d{3}[\dX]$/i.test(bounded(item.issn,20))?bounded(item.issn,20):"",
+      eissn:/^\d{4}-?\d{3}[\dX]$/i.test(bounded(item.eissn,20))?bounded(item.eissn,20):"",
+      sourceIdentifier:/^\d{1,20}$/.test(bounded(item.sourceIdentifier,20))?bounded(item.sourceIdentifier,20):"",
+      openAccess:typeof item.openAccess==="boolean"?item.openAccess:null,
     });
   }
   return rows;

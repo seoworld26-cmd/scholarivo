@@ -13,17 +13,17 @@ const citationSync = read("src/pages/admin/AdminCitationSync.tsx");
 const context = read("src/context/ScholarDataContext.tsx");
 const publicRepository = read("src/lib/supabaseScholarRepository.ts");
 
-const rabiaPublications = Array.from({ length: 15 }, (_, index) => ({
-  title: `Rabia publication ${index + 1}`,
-  authors: "Rabia Bashir, Coauthor",
+const scholarAPublications = Array.from({ length: 15 }, (_, index) => ({
+  title: `Scholar A publication ${index + 1}`,
+  authors: "Scholar A, Coauthor",
   sourceTitle: "Journal of Finance",
   year: 2026 - index,
   googleScholarCitations: [50, 30, 20, 15, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0][index],
-  googleScholarUrl: `https://scholar.google.com/citations?view_op=view_citation&citation_for_view=Rabia:${index}`,
+  googleScholarUrl: `https://scholar.google.com/citations?view_op=view_citation&citation_for_view=Scholar-A:${index}`,
 }));
 
 test("15-publication SyncLens payload is bounded and preserved for canonical persistence", () => {
-  const normalized = normalizeScholarSyncPublications(rabiaPublications);
+  const normalized = normalizeScholarSyncPublications(scholarAPublications);
   assert.equal(normalized?.length, 15);
   assert.equal(normalized?.reduce((sum, item) => sum + item.citations, 0), 154);
   assert.match(submit, /p_publications: publications/);
@@ -33,8 +33,8 @@ test("15-publication SyncLens payload is bounded and preserved for canonical per
 
 test("ScholarSync preserves deterministic publication type through canonical persistence", () => {
   const normalized = normalizeScholarSyncPublications([
-    { ...rabiaPublications[0], publicationType: "Review" },
-    { ...rabiaPublications[1], googleScholarUrl: "https://scholar.google.com/citations?view_op=view_citation&citation_for_view=Rabia:type2", documentType: "Book Chapter" },
+    { ...scholarAPublications[0], publicationType: "Review" },
+    { ...scholarAPublications[1], googleScholarUrl: "https://scholar.google.com/citations?view_op=view_citation&citation_for_view=Scholar-A:type2", documentType: "Book Chapter" },
   ]);
   assert.deepEqual(normalized?.map(item => item.publicationType), ["Journal Article", "Book Chapter"]);
   assert.equal(normalizeScholarPublicationType("Conference Proceeding"), "Conference Paper");
@@ -93,8 +93,8 @@ test("repeat sync is idempotent and cannot blindly duplicate canonical publicati
 
 test("DOI matching precedes conservative normalized-title and year matching", () => {
   assert.equal(normalizeScholarDoi("https://doi.org/10.1000/Example.DOI."), "10.1000/example.doi");
-  const normalized = normalizeScholarSyncPublications([{ ...rabiaPublications[0], doi: "DOI: 10.1000/RABIA.1" }]);
-  assert.equal(normalized?.[0].doi, "10.1000/rabia.1");
+  const normalized = normalizeScholarSyncPublications([{ ...scholarAPublications[0], doi: "DOI: 10.1000/SCHOLAR-A.1" }]);
+  assert.equal(normalized?.[0].doi, "10.1000/scholar-a.1");
   const doiMatch = migration.indexOf("private.scholarsync_normalize_doi(c.payload->>'doi') = v_doi");
   const titleYearMatch = migration.indexOf("private.scholarsync_normalize_title(c.payload->>'title') = v_normalized_title");
   assert.ok(doiMatch > 0 && titleYearMatch > doiMatch);

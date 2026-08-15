@@ -425,9 +425,10 @@ export function AdminCitationSync() {
           const provider = data.provider === "scopus" ? "scopus" : "google_scholar";
           const session = await createScholarSyncSession(provider);
           window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_READY", session }, window.location.origin);
-        } catch {
-          window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_ERROR" }, window.location.origin);
-          toast.error(data.provider === "scopus" ? "Link a Scopus profile before using Scholarivo SyncLens." : "Link a Google Scholar profile before using Scholarivo SyncLens.");
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "ScholarSync session could not be created.";
+          window.postMessage({ type: "SCHOLARIVO_SYNCLENS_SESSION_ERROR", error: message }, window.location.origin);
+          toast.error(message);
         }
         return;
       }
@@ -475,16 +476,19 @@ export function AdminCitationSync() {
               setPubs(result.publications);
               setParsedRecords(result.reviewMatches);
               setActiveTab("review");
-              setSyncSuccess({
+              const completedResult = { source:"google_scholar",completedAt:result.lastSyncedAt,
                 profileMetricsUpdated: true,
                 publicationsScanned: result.publicationSummary.received,
                 exactMatchesUpdated: result.publicationSummary.matched,
                 matchedRecords: result.publicationSummary.matched,
                 updatedRecords: result.publicationSummary.matched,
                 newPublicationsAdded: result.publicationSummary.importedAsDraft,
+                requiringReview: result.publicationSummary.requiringReview,
                 unmatchedSkipped: 0,
                 snapshotsCreated: result.publicationSummary.matched + result.publicationSummary.importedAsDraft,
-              });
+              };
+              setSyncSuccess(completedResult);
+              window.postMessage({type:"SCHOLARIVO_SYNCLENS_RESULT",result:{status:"success",...completedResult}},window.location.origin);
               toast.success(`ScholarSync saved ${result.publicationSummary.received} publication records and profile metrics.`);
               return;
             }
@@ -500,13 +504,21 @@ export function AdminCitationSync() {
             setParsedRecords(result.reviewMatches);
             setPendingScopusProfileMetrics(null);
             setActiveTab("review");
-            setSyncSuccess({profileMetricsUpdated:true,publicationsScanned:result.publicationSummary.received,
+            const unmatchedSkipped = Math.max(0,result.publicationSummary.requiringReview-result.publicationSummary.importedAsDraft);
+            const completedResult = {source:"scopus",completedAt:result.lastSyncedAt,
+              storedCitations:result.citations,storedHIndex:result.hIndex,storedDocuments:result.documents,
+              profileMetricsUpdated:true,publicationsScanned:result.publicationSummary.received,
               exactMatchesUpdated:result.publicationSummary.matched,matchedRecords:result.publicationSummary.matched,
               updatedRecords:result.publicationSummary.matched,newPublicationsAdded:result.publicationSummary.importedAsDraft,
-              unmatchedSkipped:0,snapshotsCreated:result.publicationSummary.matched+result.publicationSummary.importedAsDraft});
-            toast.success(`Scopus ScholarSync saved ${result.publicationSummary.received} documents and available profile metrics.`);
-          } catch {
-            toast.error("ScholarSync could not securely save these metrics. No values were changed.");
+              requiringReview:result.publicationSummary.requiringReview,
+              unmatchedSkipped,snapshotsCreated:result.publicationSummary.matched+result.publicationSummary.importedAsDraft};
+            setSyncSuccess(completedResult);
+            window.postMessage({type:"SCHOLARIVO_SYNCLENS_RESULT",result:{status:"success",...completedResult}},window.location.origin);
+            toast.success("Scopus sync completed");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "ScholarSync could not securely save these metrics. No values were changed.";
+            window.postMessage({type:"SCHOLARIVO_SYNCLENS_RESULT",result:{status:"error",error:message,completedAt:new Date().toISOString()}},window.location.origin);
+            toast.error(message);
           }
         }
       }
@@ -1761,11 +1773,11 @@ export function AdminCitationSync() {
                 placeholder={isScopusMode
                   ? '{\n  "platform": "Scopus",\n  "profile": { ... },\n  "publications": [ ... ]\n}'
                   : `Example layout:
-Working capital management and firm performance: are their effects same in covid 19 compared to financial crisis 2008?
-M Ahmad, R Bashir, H Waqas
-Cogent Economics & Finance 10 (1), 2101224
-Cited by 134
-2022`
+How collaborative research improves scholarly outcomes
+A Scholar, B Researcher, C Author
+Example Journal 10 (1), 100-120
+Cited by 12
+2025`
                 }
                 rows={6}
                 className="font-mono text-sm leading-relaxed border-slate-200/80 focus:border-[#2563eb] focus:ring-[#2563eb]/20 rounded-xl shadow-xs"
@@ -1805,11 +1817,16 @@ Cited by 134
             <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100">
               <Check className="h-6 w-6 text-green-600" />
             </div>
-            <h3 className="font-bold text-[#0f172a] text-lg">Google Scholar citations updated</h3>
-            <p className="text-xs text-muted-foreground">The Google Scholar sync process has completed successfully.</p>
+            <h3 className="font-bold text-[#0f172a] text-lg">{syncSuccess.source === "scopus" ? "Scopus sync completed" : "Google Scholar citations updated"}</h3>
+            <p className="text-xs text-muted-foreground">The authenticated server transaction completed successfully.</p>
           </div>
 
           <div className="border border-slate-100 rounded-xl p-4 bg-slate-50 space-y-2 text-xs">
+            {syncSuccess.source === "scopus" && <>
+              <div className="flex justify-between"><span className="text-slate-500">Scopus citations stored:</span><span className="font-bold">{syncSuccess.storedCitations ?? "Preserved"}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Scopus h-index stored:</span><span className="font-bold">{syncSuccess.storedHIndex ?? "Preserved"}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Scopus documents stored:</span><span className="font-bold">{syncSuccess.storedDocuments ?? "Preserved"}</span></div>
+            </>}
             <div className="flex justify-between">
               <span className="text-slate-500">Profile metrics updated:</span>
               <span className="font-bold text-slate-800">{syncSuccess.profileMetricsUpdated ? "Yes" : "No"}</span>
@@ -1835,6 +1852,10 @@ Cited by 134
               <span className="font-bold text-slate-800">{syncSuccess.unmatchedSkipped}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-slate-500">Review candidates:</span>
+              <span className="font-bold text-amber-700">{syncSuccess.requiringReview ?? 0}</span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-slate-500">Citation snapshots created:</span>
               <span className="font-bold text-slate-800">{syncSuccess.snapshotsCreated}</span>
             </div>
@@ -1842,15 +1863,20 @@ Cited by 134
 
           {syncSuccess.newPublicationsAdded > 0 && (
             <div className="bg-amber-50 border border-amber-200/60 rounded-lg p-3 text-xs text-amber-800">
-              New records were saved as private drafts using Google Scholar metadata. Review DOI, indexing and journal details before publishing.
+              New records were saved as private drafts using {syncSuccess.source === "scopus" ? "Scopus" : "Google Scholar"} metadata. Review DOI, indexing and journal details before publishing.
             </div>
           )}
 
           <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2.5 text-center font-medium">
-            Next Google Scholar sync available: {formatDate(getGSNextSyncAvailable())}
+            Completed: {formatDate(syncSuccess.completedAt)} · Next {syncSuccess.source === "scopus" ? "Scopus" : "Google Scholar"} sync available: {formatDate(syncSuccess.source === "scopus" ? getScopusNextSyncAvailable() : getGSNextSyncAvailable())}
           </div>
 
           <div className="flex flex-col gap-2 pt-2">
+            {(syncSuccess.requiringReview ?? 0) > 0 && <Button
+              onClick={() => setSyncSuccess(null)}
+              className="w-full bg-amber-600 text-white hover:bg-amber-700 font-bold text-xs">
+              Review {syncSuccess.requiringReview} Publication{syncSuccess.requiringReview === 1 ? "" : "s"}
+            </Button>}
             <div className="flex gap-2">
               <Button 
                 onClick={() => {

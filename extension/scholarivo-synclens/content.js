@@ -488,16 +488,17 @@ const parseScopusMetricText = (text, metric) => {
   const value = normaliseScopusText(String(text || "").replace(/,/g, ""));
   if (!value) return null;
   const patterns = metric === "citations"
-    ? [/(\d+)\s+citations\s+by\b/i, /\bcitations\s*[:\-]?\s*(\d+)\b/i, /\btotal citations\s*[:\-]?\s*(\d+)\b/i]
+    ? [/(\d+)\s*citations\s+by\b/ig, /\bcitations\s*[:\-]?\s*(\d+)\b/ig, /\btotal citations\s*[:\-]?\s*(\d+)\b/ig]
     : metric === "hIndex"
-      ? [/\b(\d+)\s+h[\s-]*index\b/i, /\bh[\s-]*index\s*[:\-]?\s*(\d+)\b/i]
-      : [/\bdocuments\s*\(\s*(\d+)\s*\)/i, /\b(\d+)\s+documents\b/i, /\bdocuments\s*[:\-]?\s*(\d+)\b/i];
+      ? [/\b(\d+)\s*h[\s-]*index\b/ig, /\bh[\s-]*index\s*[:\-]?\s*(\d+)\b/ig]
+      : [/\bdocuments\s*\(\s*(\d+)\s*\)/ig, /\b(\d+)\s*documents\b/ig, /\bdocuments\s*[:\-]?\s*(\d+)\b/ig];
   for (const pattern of patterns) {
-    const match = value.match(pattern);
-    if (!match) continue;
-    if (metric === "documents" && /citations\s+by\s*$/.test(value.slice(0, match.index))) continue;
-    const parsed = Number(match[1]);
-    if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
+    for (const match of value.matchAll(pattern)) {
+      const prefix = value.slice(Math.max(0, (match.index || 0) - 32), match.index || 0);
+      if (metric === "documents" && /citations\s+by\s*$/i.test(prefix)) continue;
+      const parsed = Number(match[1]);
+      if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
+    }
   }
   return null;
 };
@@ -520,7 +521,13 @@ const extractScopusMetric = (metric, scopusAuthorId) => {
     seen.add(element);
     const own = normaliseScopusText(`${element.getAttribute?.("aria-label") || ""} ${element.getAttribute?.("title") || ""} ${element.textContent || ""}`);
     if (own.length > 180) continue;
-    const nearby = [own, element.parentElement?.textContent, element.previousElementSibling?.textContent, element.nextElementSibling?.textContent];
+    const siblingText = normaliseScopusText(`${element.previousElementSibling?.textContent || ""} ${own} ${element.nextElementSibling?.textContent || ""}`);
+    const nearby = [own, siblingText];
+    let ancestor = element.parentElement;
+    for (let depth = 0; ancestor && depth < 3; depth += 1, ancestor = ancestor.parentElement) {
+      const ancestorText = normaliseScopusText(ancestor.textContent || "");
+      if (ancestorText.length <= 260) nearby.push(ancestorText);
+    }
     for (const text of nearby) {
       const parsed = parseScopusMetricText(text, metric);
       if (isValidMetric(parsed, scopusAuthorId)) return parsed;
@@ -549,6 +556,12 @@ const parseScopusAuthorProfile = () => {
   const totalCitations = extractScopusTotalCitations(scopusAuthorId);
   const documentsCount = extractScopusDocumentCount(scopusAuthorId);
   const hIndex = extractScopusHIndex(scopusAuthorId, totalCitations, documentsCount);
+  const parserDiagnostics = {
+    scopusAuthorId: scopusAuthorId ? "detected" : "Scopus Author ID could not be detected",
+    citations: totalCitations === null ? "Total Scopus citations could not be detected" : "detected",
+    documents: documentsCount === null ? "Authored document count could not be detected" : "detected",
+    hIndex: hIndex === null ? "Scopus h-index could not be detected" : "detected",
+  };
 
   return {
     authorName,
@@ -559,6 +572,7 @@ const parseScopusAuthorProfile = () => {
     totalCitations,
     documentsCount,
     hIndex,
+    parserDiagnostics,
     extractedAt: new Date().toISOString()
   };
 };
@@ -954,6 +968,11 @@ const parseScopusDocument = (container, idx, rejectionReasons = []) => {
   if (doiMatch) {
     doi = doiMatch[0];
   }
+  const issnMatches = [...containerText.matchAll(/\b(e-?issn|issn)\s*:?\s*(\d{4}-?\d{3}[\dX])\b/ig)];
+  const issn = issnMatches.find(match => !/^e/i.test(match[1]))?.[2] || "";
+  const eissn = issnMatches.find(match => /^e/i.test(match[1]))?.[2] || "";
+  const sourceHref = container.querySelector('a[href*="sourceid=" i], a[href*="sourceId=" i]')?.getAttribute("href") || "";
+  const sourceIdentifier = sourceHref.match(/[?&]sourceid=(\d+)/i)?.[1] || "";
 
   return {
     title,
@@ -971,6 +990,9 @@ const parseScopusDocument = (container, idx, rejectionReasons = []) => {
     scopusEid,
     openAccess,
     doi,
+    issn,
+    eissn,
+    sourceIdentifier,
     citationSource: "Scopus",
     lastScopusSyncAt: new Date().toISOString(),
     extractionWarnings
@@ -1303,7 +1325,8 @@ const runScopusScanAsync = async () => {
       : initialMetrics.documentsCount,
     hIndex: (postMetrics.hIndex !== null && postMetrics.hIndex !== undefined) 
       ? postMetrics.hIndex 
-      : initialMetrics.hIndex
+      : initialMetrics.hIndex,
+    parserDiagnostics: postMetrics.parserDiagnostics || initialMetrics.parserDiagnostics
   };
   
   const metricsValid = !!(mergedMetrics.scopusAuthorId && [mergedMetrics.totalCitations,
@@ -1366,6 +1389,7 @@ const runScopusScanAsync = async () => {
       expectedDocuments: expectedDocs,
       publicationsDetected,
       profileMetricsReliable: metricsValid,
+      metricDiagnostics: mergedMetrics.parserDiagnostics,
       publicationExtractionReliable: publicationsDetected > 0 && publicationsDetected === expectedDocs,
       recordsWithWarnings: publications.filter(p => p.extractionWarnings && p.extractionWarnings.length > 0).length,
       showAbstractCount,

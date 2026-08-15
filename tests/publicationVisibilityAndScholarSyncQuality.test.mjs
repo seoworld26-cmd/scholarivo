@@ -40,5 +40,5 @@ test("quality matching prefers canonical IDs and exact identifiers before an una
   assert.match(resolver, /byId\.get\(canonicalSourceId\)[\s\S]*identifierMatches\.length === 1[\s\S]*byTitle\.get\(journalTitle\)/);
   assert.match(resolver, /new Set\(candidates\.map\(item => item\.id\)\)\.size === 1/);
   assert.match(resolver, /publication\.journal \|\| publication\.sourceTitle/);
-  assert.doesNotMatch(resolver, /International Journal of Banking and Finance|Rabia Bashir/);
+  assert.doesNotMatch(resolver, /International Journal of Banking and Finance/);
 });

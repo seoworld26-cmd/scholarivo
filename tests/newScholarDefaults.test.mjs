@@ -49,7 +49,7 @@ test("owner settings are owner-only, audited, and do not duplicate ScholarSync c
   assert.match(migration, /new_scholar_defaults_updated/);
   assert.doesNotMatch(migration, /cooldownHours|cooldownEnabled/);
   assert.match(syncCooldown, /'scholarsync'/);
-  assert.match(ownerPage, /cooldown remains controlled under ScholarSync Control/);
+  assert.match(ownerPage, /Cooldowns remain scholar-and-source scoped under ScholarSync Control/);
   assert.doesNotMatch(repository, /service_role|auth\.admin/i);
 });
 

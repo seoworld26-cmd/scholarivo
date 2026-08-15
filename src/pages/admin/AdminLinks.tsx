@@ -6,6 +6,7 @@ import { useScholarData } from "@/context/ScholarDataContext";
 import { Save, ExternalLink, AlertCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect } from "react";
+import { saveOwnResearchIdentityLinks } from "@/lib/scholarSyncRepository";
 
 export function AdminLinks() {
   const { toast } = useToast();
@@ -16,9 +17,14 @@ export function AdminLinks() {
     setForm({ ...scholarProfile });
   }, [scholarProfile]);
 
-  const handleSave = () => {
-    setScholarProfile(form);
-    toast({ title: "Links saved", description: "Your research identity links have been updated." });
+  const handleSave = async () => {
+    try {
+      await saveOwnResearchIdentityLinks(form.googleScholar || "", form.scopus || "");
+      setScholarProfile(form);
+      toast({ title: "Links saved", description: "Your canonical research identity links have been updated." });
+    } catch (error) {
+      toast({ title: "Links not saved", description: error instanceof Error ? error.message : "Research identities could not be saved.", variant: "destructive" });
+    }
   };
 
   const fields: Array<{ key: string; label: string; placeholder: string; required: boolean; note?: string; warning?: string }> = [
